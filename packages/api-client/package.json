@@ -1,0 +1,15 @@
+{
+  "name": "@calendar/api-client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/generated/index.ts"
+  },
+  "scripts": {
+    "generate": "openapi-ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0"
+  }
+}

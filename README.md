@@ -1,29 +1,217 @@
 # Календарь звонков
 
-
 [![hexlet-check](https://github.com/chizhovdee/ai-for-developers-project-386/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/chizhovdee/ai-for-developers-project-386/actions)
 
-Разработайте совместно с ИИ сервис для бронирования календаря
+Мини-аналог cal.com — сервис для бронирования встреч.
+Сейчас реализован только технический каркас: backend, frontend, контракт API,
+генератор SDK, дымовой тест и автоматические проверки. Бронирование, авторизация,
+база данных и календарные интеграции пока не реализованы.
 
 Учебный проект Хекслета: https://ru.hexlet.io/programs/ai-for-developers
-Как это должно работать: https://files.hexlet.app/a/2ipc5m
+Целевой интерфейс: https://files.hexlet.app/a/2ipc5m
 
 ## Стек
 
-- Разное
+- TypeScript `6.0.3`, Node.js `24.23.0`, pnpm `12.26.0`.
+- Backend: Fastify; production-сервер также раздаёт собранный frontend.
+- Frontend: React, Mantine, Vite.
+- API: TypeSpec → OpenAPI 3.1 → TypeScript SDK с Fetch-клиентом.
+- Проверки: Oxlint, Oxfmt, TypeScript, Vitest, jactionlint, hk.
+- Окружение, задачи и dev-процессы: mise и pitchfork.
+
+TypeScript 6 выбран для совместимости с Compiler API, который использует
+генератор SDK. Версии инструментов находятся в `mise.toml`, зависимости — в
+`package.json` пакетов и общем `pnpm-lock.yaml`.
+
+## Структура
+
+```text
+apps/
+  backend/             # HTTP API и production-сервер
+  frontend/            # React-приложение
+packages/
+  api-contract/        # исходники TypeSpec и generated/openapi.json
+  api-client/          # конфиг генератора и src/generated/
+scripts/               # проверка актуальности генерации
+tests/                 # один production smoke test
+mise.toml              # инструменты, переменные, задачи, хуки и daemons
+hk.pkl                 # Git-хуки
+```
+
+Это один монолит по развёртыванию, а не микросервисы. В production API и интерфейс
+доступны с одного адреса. Два dev-сервера нужны только для разработки.
 
 ## Установка
 
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
+Установите [mise](https://mise.jdx.dev/getting-started.html) версии `2026.11.3`
+или новее. Git и `curl` должны быть доступны в системе. Команды рассчитаны на
+macOS/Linux; CI использует Ubuntu.
 
 ```bash
 git clone https://github.com/chizhovdee/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
+mise trust mise.toml
+mise install node pnpm hk pitchfork jactionlint
 ```
 
-## Использование
+Перечисление инструментов ограничивает установку инструментами проекта, не затрагивая
+другие инструменты из вашего глобального mise-конфига.
 
-### Сценарий бронирования встречи
+Хук mise `postinstall` вызывает `mise run setup`: устанавливает зависимости по
+lockfile, проверяет `hk.pkl` и устанавливает Git-хуки для текущего репозитория.
+При `CI=true` Git-хуки не устанавливаются. Глобальный Git-конфиг не меняется.
+
+Установка зависимостей выполняется с `--frozen-lockfile --ignore-scripts`:
+lockfile не обновляется, lifecycle-скрипты npm-пакетов не запускаются.
+Для повторной подготовки после обновления проекта:
+
+```bash
+mise run setup
+```
+
+### Переменные окружения
+
+Несекретные значения по умолчанию заданы в `mise.toml`:
+
+| Переменная      | Значение    | Назначение                   |
+| --------------- | ----------- | ---------------------------- |
+| `HOST`          | `127.0.0.1` | Адрес dev/production-сервера |
+| `PORT`          | `3000`      | Порт backend                 |
+| `FRONTEND_PORT` | `5173`      | Порт Vite                    |
+
+Для локальных переопределений используйте неотслеживаемый `mise.local.toml`.
+Секреты не добавляйте в отслеживаемый `mise.toml`. Файлы `.env` также исключены
+из Git; отдельная загрузка корневого `.env` в backend не настроена.
+
+## Запуск
+
+### Разработка
+
+```bash
+mise daemons start backend frontend
+mise daemons status backend frontend
+mise daemons logs backend frontend
+```
+
+- Интерфейс: http://127.0.0.1:5173.
+- Backend: http://127.0.0.1:3000/api/health.
+- Запросы `/api` с frontend проксируются в backend.
+- Старт frontend также запускает его зависимость — backend.
+- Готовность daemons проверяется HTTP-запросами, процессы управляются pitchfork.
+
+Серверы остаются запущенными после завершения команды. Остановить их:
+
+```bash
+mise daemons stop backend frontend
+```
+
+При входе в каталог серверы автоматически не запускаются. Для отладки в
+переднем плане доступны `mise run dev:backend` и `mise run dev:frontend`.
+
+### Production-сборка
+
+```bash
+mise run build
+mise run start
+```
+
+Откройте http://127.0.0.1:3000. Сервер отдаёт API и файлы из
+`apps/frontend/dist`; Vite dev-server для этого не нужен.
+Для завершения нажмите `Ctrl+C`.
+
+## Контракт API и SDK
+
+Единственный технический маршрут сейчас:
+
+```text
+GET /api/health → 200 {"status":"ok"}
+```
+
+Контракт редактируется в `packages/api-contract/main.tsp`. Затем выполните:
+
+```bash
+mise run generate
+```
+
+Команда последовательно создаёт:
+
+1. `packages/api-contract/generated/openapi.json`.
+2. `packages/api-client/src/generated/` с типами и SDK.
+
+Сгенерированные файлы хранятся в репозитории и не редактируются вручную.
+Frontend подключает SDK как workspace-пакет `@calendar/api-client`.
+Генерация клиента не заменяет реализацию backend-маршрутов и её проверку.
+
+## Проверки
+
+Общая команда для разработки, pre-push и GitHub Actions:
+
+```bash
+mise run check
+```
+
+Она последовательно запускает:
+
+1. Oxlint с ошибкой на предупреждениях, jactionlint для нашего workflow и проверку `hk.pkl`.
+2. Oxfmt в режиме проверки без исправлений.
+3. Сравнение OpenAPI/SDK со свежей генерацией во временном каталоге.
+4. Проверку типов backend, frontend, SDK, конфигов и тестового кода.
+5. Production-сборку и Vitest.
+
+Проверка актуальности генерации выполняется до задач, обновляющих generated-файлы.
+Она сравнивает содержимое и набор файлов, не исправляя рабочие копии. Временный
+каталог удаляется после проверки.
+
+В Vitest пока один дымовой тест. Он запускает собранный production-сервер отдельным
+процессом на свободном порту, проверяет ответ API через SDK, HTML и доступность
+JavaScript/CSS-файлов. Есть таймауты и остановка дочернего процесса, включая случай
+падения теста. Это HTTP smoke test, не браузерный тест React и не сценарий бронирования.
+
+Отдельные команды:
+
+| Команда                    | Действие                                        |
+| -------------------------- | ----------------------------------------------- |
+| `mise run lint`            | Линтеры и валидация Git-хуков                   |
+| `mise run format:check`    | Проверка форматирования                         |
+| `mise run format`          | Форматирование наших исходников и конфигов      |
+| `mise run generated:check` | Проверка актуальности OpenAPI/SDK               |
+| `mise run typecheck`       | Генерация и проверка типов                      |
+| `mise run test`            | Генерация, production-сборка и все тесты Vitest |
+
+Generated-код исключён из линтера и форматтера: за него отвечают генератор,
+проверка актуальности и TypeScript. Lockfile форматирует pnpm. Служебные файлы
+Хекслета `.github/workflows/hexlet-check.yml` и `.github/workflows/README.md`
+не изменяются нашими инструментами. jactionlint проверяет только
+`.github/workflows/quality.yml`; внешние интеграции ShellCheck/Pyflakes отключены,
+чтобы набор проверок не зависел от случайно установленных в системе инструментов.
+
+### Git-хуки
+
+- `pre-commit`: `mise run lint` и `mise run format:check`.
+- `pre-push`: `mise run check`.
+
+Хуки не исправляют и не добавляют файлы в индекс. Быстрые проверки сейчас проверяют
+всё рабочее дерево, а не снимок staged-файлов. CI выполняет те же проверки независимо
+от локальных хуков, которые могут быть пропущены.
+
+### GitHub Actions
+
+Workflow `.github/workflows/quality.yml` запускается для pull request и push в
+`main`. Он устанавливает mise `2026.11.3`, инструменты из `mise.toml`, зависимости
+по lockfile через `postinstall`, затем вызывает `mise run check`.
+
+Actions закреплены полными commit SHA, токен имеет только `contents: read`,
+checkout не сохраняет credentials. Есть ограничение времени job и отмена
+устаревших запусков. Включение обязательного статуса проверки при слиянии
+настраивается отдельно в правилах GitHub-репозитория.
+
+Полные сценарии, браузерные тесты, coverage, mutation testing, анализ архитектуры
+и дополнительные security/dependency gates будут добавляться по мере развития
+проекта. На текущем шаге они не включены.
+
+## Целевой сценарий бронирования встречи
+
+Этот сценарий пока не реализован:
 
 1. Владелец создает тип встречи: указывает название, длительность и описание. Дни и часы его доступности уже заданы в системе.
 2. Тип встречи появляется в списке владельца с названием, длительностью и кнопками редактирования и удаления. По названию формируется публичная ссылка вида `[host]/[owner-name]/[meeting-title]`, которой владелец делится с гостем.
