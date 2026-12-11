@@ -12,6 +12,9 @@
 Учебный проект Хекслета: https://ru.hexlet.io/programs/ai-for-developers
 Целевой интерфейс: https://files.hexlet.app/a/2ipc5m
 
+Принятые продуктовые решения: [границы проекта, главная и заглушка записи](docs/decisions.md).
+Термины предметной области: [GLOSSARY.md](GLOSSARY.md).
+
 ## Стек
 
 - TypeScript `6.0.3`, Node.js `24.23.0`, pnpm `12.26.0`.
