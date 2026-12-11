@@ -12,6 +12,8 @@ export async function buildApp({ serveFrontend = false } = {}) {
       root: path.resolve(import.meta.dirname, '../../frontend/dist'),
       cacheControl: false,
     });
+
+    app.get('/book', async (_request, reply) => reply.sendFile('index.html'));
   }
 
   return app;

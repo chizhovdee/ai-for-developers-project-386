@@ -105,7 +105,7 @@ test('production monolith starts and serves the API and frontend', async () => {
   expect(page.headers.get('content-type')).toContain('text/html');
   const html = await page.text();
   expect(html).toContain('<div id="root"></div>');
-  expect(html).toContain('<title>Календарь звонков</title>');
+  expect(html).toContain('<title>Запись на звонок</title>');
 
   const assets = [html.match(/src="([^"]+\.js)"/)?.[1], html.match(/href="([^"]+\.css)"/)?.[1]];
 
@@ -120,4 +120,11 @@ test('production monolith starts and serves the API and frontend', async () => {
     expect(response.status).toBe(200);
     expect((await response.text()).length).toBeGreaterThan(0);
   }
+
+  const bookingPage = await fetch(new URL('/book', address), {
+    signal: AbortSignal.timeout(3_000),
+  });
+  expect(bookingPage.status).toBe(200);
+  expect(bookingPage.headers.get('content-type')).toContain('text/html');
+  expect(await bookingPage.text()).toBe(html);
 });

@@ -1,39 +1,70 @@
-import { getHealth } from '@calendar/api-client';
-import { Container, Title } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import './App.css';
+
+function LandingPage() {
+  return (
+    <main className="landing">
+      <section className="intro" aria-labelledby="page-title">
+        <p className="eyebrow">Без регистрации и лишних шагов</p>
+        <h1 id="page-title">Запись на звонок</h1>
+        <p className="description">Выберите тип встречи и удобное свободное время для звонка.</p>
+        <a className="primary-link" href="/book" aria-describedby="booking-notice">
+          Записаться на звонок <span aria-hidden="true">→</span>
+        </a>
+        <p className="notice" id="booking-notice">
+          Запись пока недоступна
+        </p>
+      </section>
+
+      <section className="steps-card" aria-labelledby="steps-title">
+        <p className="eyebrow">Всё просто</p>
+        <h2 id="steps-title">Как это работает</h2>
+        <ol className="steps">
+          <li>Выберите тип встречи</li>
+          <li>Выберите свободное время</li>
+          <li>Запишитесь на звонок</li>
+        </ol>
+      </section>
+    </main>
+  );
+}
+
+function BookingPlaceholder() {
+  return (
+    <main className="placeholder" aria-labelledby="page-title">
+      <p className="eyebrow">Скоро</p>
+      <h1 id="page-title">Запись на звонок скоро появится</h1>
+      <p className="description">
+        Мы готовим страницу записи. Пока выбрать время и забронировать звонок нельзя.
+      </p>
+      <a className="primary-link" href="/">
+        <span aria-hidden="true">←</span> На главную
+      </a>
+    </main>
+  );
+}
 
 export function App() {
-  const [apiStatus, setApiStatus] = useState('Проверка соединения…');
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    void getHealth({
-      baseUrl: window.location.origin,
-      signal: controller.signal,
-      throwOnError: true,
-    })
-      .then(({ data }) => {
-        if (!controller.signal.aborted) {
-          setApiStatus(data.status === 'ok' ? 'API доступен' : 'Некорректный ответ API');
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setApiStatus('API недоступен');
-        }
-      });
-
-    return () => controller.abort();
-  }, []);
-
   return (
-    <main>
-      <Container size="sm" py="xl">
-        <Title>Календарь звонков</Title>
-        <p>Каркас сервиса бронирования встреч. Функциональность появится позже.</p>
-        <output>{apiStatus}</output>
-      </Container>
-    </main>
+    <div className="app-shell">
+      <header className="site-header">
+        <a className="brand" href="/">
+          <svg
+            className="brand-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="5" width="18" height="16" rx="3" />
+            <path d="M7 3v4M17 3v4M3 11h18M8 16h3" />
+          </svg>
+          <span>Запись на звонок</span>
+        </a>
+      </header>
+      {window.location.pathname === '/book' ? <BookingPlaceholder /> : <LandingPage />}
+    </div>
   );
 }
