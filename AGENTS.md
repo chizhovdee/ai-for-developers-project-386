@@ -52,3 +52,17 @@
   Например: `feat(booking): добавить выбор времени`, `fix(api): исправить ответ health`,
   `docs: обновить инструкции`. Scope необязателен; несовместимые изменения отмечайте
   `!` перед двоеточием или отдельным футером `BREAKING CHANGE: <описание>`.
+
+## Agent skills
+
+### Issue tracker
+
+Задачи и спецификации ведутся в GitHub Issues. Перед работой с ними читайте `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Используются пять стандартных triage-меток. Перед triage читайте `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` и `docs/adr/` в корне. Перед исследованием предметной области читайте `docs/agents/domain.md`.
