@@ -11,3 +11,8 @@ coverage/
 !.env.example
 mise.local.toml
 .codegen-check-*/
+data/
+*.sqlite
+*.sqlite-*
+test-results/
+playwright-report/

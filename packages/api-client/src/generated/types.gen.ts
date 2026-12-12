@@ -4,11 +4,46 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type ApiError = {
+    code: string;
+    message: string;
+    fieldErrors?: Array<FieldError>;
+};
+
+/**
+ * Text is trimmed before validation; case is never changed.
+ */
+export type CreateMeetingType = {
+    /**
+     * 1–64 lowercase Latin letters/digits, with single internal hyphens.
+     */
+    code: string;
+    name: string;
+    description: string;
+    /**
+     * Integer minutes, divisible by five.
+     */
+    durationMinutes: number;
+};
+
+export type FieldError = {
+    field: string;
+    message: string;
+};
+
 /**
  * Successful application health response.
  */
 export type HealthResponse = {
     status: 'ok';
+};
+
+export type MeetingType = CreateMeetingType & {
+    id: number;
+};
+
+export type MeetingTypeList = {
+    items: Array<MeetingType>;
 };
 
 export type GetHealthData = {
@@ -26,3 +61,108 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type ListMeetingTypesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/meeting-types';
+};
+
+export type ListMeetingTypesErrors = {
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type ListMeetingTypesError = ListMeetingTypesErrors[keyof ListMeetingTypesErrors];
+
+export type ListMeetingTypesResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: MeetingTypeList;
+};
+
+export type ListMeetingTypesResponse = ListMeetingTypesResponses[keyof ListMeetingTypesResponses];
+
+export type CreateMeetingTypeData = {
+    body: CreateMeetingType;
+    path?: never;
+    query?: never;
+    url: '/api/meeting-types';
+};
+
+export type CreateMeetingTypeErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type CreateMeetingTypeError = CreateMeetingTypeErrors[keyof CreateMeetingTypeErrors];
+
+export type CreateMeetingTypeResponses = {
+    /**
+     * The request has succeeded and a new resource has been created as a result.
+     */
+    201: MeetingType;
+};
+
+export type CreateMeetingTypeResponse = CreateMeetingTypeResponses[keyof CreateMeetingTypeResponses];
+
+export type GetMeetingTypeByCodeData = {
+    body?: never;
+    path: {
+        code: string;
+    };
+    query?: never;
+    url: '/api/meeting-types/by-code/{code}';
+};
+
+export type GetMeetingTypeByCodeErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type GetMeetingTypeByCodeError = GetMeetingTypeByCodeErrors[keyof GetMeetingTypeByCodeErrors];
+
+export type GetMeetingTypeByCodeResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: MeetingType;
+};
+
+export type GetMeetingTypeByCodeResponse = GetMeetingTypeByCodeResponses[keyof GetMeetingTypeByCodeResponses];

@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, Link, Outlet } from '@tanstack/react-router';
 import './App.css';
+import { MeetingTypePage, MeetingTypes } from './MeetingTypes';
 
 function LandingPage() {
   return (
@@ -7,9 +8,11 @@ function LandingPage() {
       <section className="intro" aria-labelledby="page-title">
         <p className="eyebrow">Без регистрации и лишних шагов</p>
         <h1 id="page-title">Запись на звонок</h1>
-        <p className="description">Выберите тип встречи и удобное свободное время для звонка.</p>
+        <p className="description">
+          Познакомьтесь с доступными типами встреч и выберите подходящий звонок.
+        </p>
         <Link className="primary-link" to="/book" aria-describedby="booking-notice">
-          Записаться на звонок <span aria-hidden="true">→</span>
+          Посмотреть типы встреч <span aria-hidden="true">→</span>
         </Link>
         <p className="notice" id="booking-notice">
           Запись пока недоступна
@@ -29,16 +32,16 @@ function LandingPage() {
   );
 }
 
-function BookingPlaceholder() {
+function OwnerPage() {
   return (
     <main className="placeholder" aria-labelledby="page-title">
-      <p className="eyebrow">Скоро</p>
-      <h1 id="page-title">Запись на звонок скоро появится</h1>
+      <p className="eyebrow">Владелец календаря</p>
+      <h1 id="page-title">Ваш календарь</h1>
       <p className="description">
-        Мы готовим страницу записи. Пока выбрать время и забронировать звонок нельзя.
+        Учебный проект без авторизации и защиты доступа. Используйте только вымышленные данные.
       </p>
-      <Link className="primary-link" to="/">
-        <span aria-hidden="true">←</span> На главную
+      <Link className="primary-link" to="/owner/types">
+        Типы встреч
       </Link>
     </main>
   );
@@ -79,7 +82,29 @@ const landingRoute = createRoute({
 const bookingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/book',
-  component: BookingPlaceholder,
+  component: () => <MeetingTypes />,
 });
 
-export const routeTree = rootRoute.addChildren([landingRoute, bookingRoute]);
+const ownerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/owner',
+  component: OwnerPage,
+});
+const ownerTypesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/owner/types',
+  component: () => <MeetingTypes owner />,
+});
+const typeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/book/$code',
+  component: () => <MeetingTypePage code={typeRoute.useParams().code} />,
+});
+
+export const routeTree = rootRoute.addChildren([
+  landingRoute,
+  bookingRoute,
+  ownerRoute,
+  ownerTypesRoute,
+  typeRoute,
+]);

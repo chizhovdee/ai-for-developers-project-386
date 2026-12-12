@@ -103,6 +103,14 @@ description = "Build and test the production application"
 depends = ["build"]
 run = "pnpm exec vitest run"
 
+[tasks."browser:install"]
+description = "Explicitly install Chromium (and system libraries in CI)"
+run = "pnpm exec playwright install --with-deps chromium"
+
+[tasks."test:browser"]
+description = "Test the built production monolith in Chromium"
+run = "pnpm exec playwright test"
+
 [tasks.check]
 description = "Run every quality gate and the production smoke test"
 run = [
@@ -111,6 +119,7 @@ run = [
   { task = "generated:check" },
   { task = "typecheck" },
   { task = "test" },
+  { task = "test:browser" },
 ]
 
 [daemons.backend]
