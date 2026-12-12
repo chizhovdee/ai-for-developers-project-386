@@ -48,8 +48,9 @@
 - Маршруты frontend задавайте через TanStack Router; внутренние переходы выполняйте
   через его `Link`/навигацию без перезагрузки документа. При добавлении маршрута
   обеспечьте также прямое открытие его URL в production.
-- В production это один монолит: `apps/backend/src/server.ts` раздаёт
-  `apps/frontend/dist` только при `NODE_ENV=production`. В разработке frontend
+- В production это один монолит: `apps/backend/src/server.ts` выбирает раздачу frontend
+  только при `NODE_ENV=production`, `app.ts` подключает `http/frontend.ts`,
+  который раздаёт `apps/frontend/dist` и обслуживает deep links. В разработке frontend
   проксирует `/api` на backend.
 - `mise daemons start frontend` также запускает backend; процессы продолжают работать
   до остановки командой `mise daemons stop frontend backend`.

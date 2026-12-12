@@ -1,10 +1,8 @@
 import { useRef, useState } from 'react';
 import { Modal, Button, Alert, Group } from '@mantine/core';
 import { type Booking, type BookingResult } from '@calendar/api-client';
-import { useQueryClient } from '@tanstack/react-query';
-import { getBookingOptions } from '@calendar/api-client/query';
 import { intervalLabel } from '../time';
-import { apiOptions, apiFailure, recordBooking, useCancelBooking } from '../server-state';
+import { apiOptions, apiFailure, useReadBooking, useCancelBooking } from '../server-state';
 
 export function CancelBooking({
   booking,
@@ -21,18 +19,16 @@ export function CancelBooking({
   const [failure, setFailure] = useState<string>();
   const sending = useRef(false);
   const mutation = useCancelBooking();
-  const cache = useQueryClient();
+  const readBooking = useReadBooking();
   async function send(read = false) {
     if (sending.current) return;
     sending.current = true;
     setPending(true);
     setFailure(undefined);
     try {
-      const options = { ...apiOptions(), path: { id: booking.id } };
       const result = await (read
-        ? cache.fetchQuery({ ...getBookingOptions(options), staleTime: 0 })
-        : mutation.mutateAsync(options));
-      if (read) await recordBooking(cache, result);
+        ? readBooking(booking.id)
+        : mutation.mutateAsync({ ...apiOptions(), path: { id: booking.id } }));
       if (result.booking.status === 'cancelled' || result.booking.endsAt <= result.serverNow)
         resolved(result);
       else setFailure('Запись пока не отменена. Можно повторить отмену.');

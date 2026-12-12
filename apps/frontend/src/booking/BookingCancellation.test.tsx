@@ -220,32 +220,45 @@ test('a stale permanent page gets deadline refusal, reads current state and remo
   expect(screen.queryByText(/Ваше бронирование остаётся в силе/)).toBeNull();
 });
 
-test('a technical refusal preserves the owner list; successful cancellation survives a failed refresh', async () => {
-  let posts = 0;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (request: Request) => {
-      if (request.method === 'POST') {
-        posts++;
-        return posts === 1
+for (const recovery of ['retry', 'read'] as const) {
+  test(`a technical refusal preserves the owner list; ${recovery} recovery survives a failed refresh`, async () => {
+    let posts = 0;
+    let recoveryReads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        if (request.method === 'POST') {
+          posts++;
+          return posts === 1
+            ? Response.json({ code: 'STORAGE_BUSY', message: 'Хранилище занято' }, { status: 503 })
+            : Response.json(cancelled);
+        }
+        if (request.url.endsWith('/bookings/8')) {
+          recoveryReads++;
+          return Response.json(cancelled);
+        }
+        return posts > 1 || recoveryReads > 0
           ? Response.json({ code: 'STORAGE_BUSY', message: 'Хранилище занято' }, { status: 503 })
-          : Response.json(cancelled);
-      }
-      return posts > 1
-        ? Response.json({ code: 'STORAGE_BUSY', message: 'Хранилище занято' }, { status: 503 })
-        : Response.json({ serverNow: original.serverNow, items: [original.booking] });
-    }),
-  );
-  open('/owner/meetings');
-  fireEvent.click(await screen.findByRole('button', { name: /Отменить встречу Знакомство/ }));
-  const dialog = await screen.findByRole('dialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить встречу' }));
-  await within(dialog).findByText(/Не удалось подтвердить результат отмены/);
-  expect(screen.getByRole('heading', { name: 'Знакомство', hidden: true })).toBeDefined();
-  expect(screen.queryByText('Встреча отменена')).toBeNull();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить встречу' }));
-  await screen.findByText('Встреча отменена');
-  await screen.findByText('Не удалось обновить встречи. Показан прежний список.');
-  expect(screen.queryByRole('heading', { name: 'Знакомство' })).toBeNull();
-  expect(screen.getByText('Предстоящих встреч пока нет')).toBeDefined();
-});
+          : Response.json({ serverNow: original.serverNow, items: [original.booking] });
+      }),
+    );
+    open('/owner/meetings');
+    fireEvent.click(await screen.findByRole('button', { name: /Отменить встречу Знакомство/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить встречу' }));
+    await within(dialog).findByText(/Не удалось подтвердить результат отмены/);
+    expect(screen.getByRole('heading', { name: 'Знакомство', hidden: true })).toBeDefined();
+    expect(screen.queryByText('Встреча отменена')).toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: recovery === 'retry' ? 'Отменить встречу' : 'Проверить состояние',
+      }),
+    );
+    await screen.findByText('Встреча отменена');
+    await screen.findByText('Не удалось обновить встречи. Показан прежний список.');
+    expect(screen.queryByRole('heading', { name: 'Знакомство' })).toBeNull();
+    expect(screen.getByText('Предстоящих встреч пока нет')).toBeDefined();
+    expect(posts).toBe(recovery === 'retry' ? 2 : 1);
+    expect(recoveryReads).toBe(recovery === 'read' ? 1 : 0);
+  });
+}

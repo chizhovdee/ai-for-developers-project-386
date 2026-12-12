@@ -38,7 +38,9 @@ export function useConfirmationAttempt() {
       return { booking: result };
     } catch (error) {
       const refusal = apiFailure(error);
-      if (refusal && refusal.status < 500) {
+      // A 2xx whose body could not be consumed is not a refusal: the write
+      // may already be committed, so retain its exact payload and UUID.
+      if (refusal && refusal.status >= 400 && refusal.status < 500) {
         attempt.current = undefined;
         setUnknown(false);
         setFailure(refusal);

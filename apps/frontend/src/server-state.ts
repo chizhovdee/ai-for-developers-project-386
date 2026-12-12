@@ -149,3 +149,15 @@ export function useCancelBooking() {
     onSuccess: (result) => recordBooking(cache, result),
   });
 }
+
+export function useReadBooking() {
+  const cache = useQueryClient();
+  return async (id: number) => {
+    const result = await cache.fetchQuery({
+      ...getBookingOptions({ ...apiOptions(), path: { id } }),
+      staleTime: 0,
+    });
+    await recordBooking(cache, result);
+    return result;
+  };
+}
