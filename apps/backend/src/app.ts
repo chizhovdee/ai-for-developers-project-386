@@ -2,7 +2,12 @@ import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { defaultDatabasePath, openStorage } from './storage.js';
-import { ApiFailure, validateCode, validateMeetingType } from './meeting-types.js';
+import {
+  ApiFailure,
+  deleteMeetingType,
+  validateCode,
+  validateMeetingType,
+} from './meeting-types.js';
 import { calculateAvailability } from './availability.js';
 import { confirmBooking, listBookings, positiveId, readBooking } from './bookings.js';
 
@@ -79,6 +84,10 @@ export async function buildApp({
       .prepare(`SELECT ${typeColumns} FROM meeting_types WHERE deleted = 0 ORDER BY id`)
       .all(),
   }));
+  app.delete<{ Params: { id: string } }>('/api/meeting-types/:id', async (request, reply) => {
+    deleteMeetingType(db, positiveId(request.params.id));
+    return reply.code(204).send();
+  });
   app.post<{ Body: unknown }>('/api/meeting-types', async (request, reply) => {
     const { code, name, description, durationMinutes } = validateMeetingType(request.body);
     const result = db

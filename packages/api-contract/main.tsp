@@ -86,6 +86,12 @@ op createMeetingType(@body body: CreateMeetingType): {
 @get @route("/api/meeting-types/by-code/{code}")
 op getMeetingTypeByCode(@path code: string): MeetingType | ValidationError | NotFoundError | StorageError | InternalError;
 
+/** Soft deletion retains bookings and reserves the code. Repeats also return 204. */
+@delete @route("/api/meeting-types/{id}")
+op deleteMeetingType(@path @minValue(1) id: safeint): {
+  @statusCode statusCode: 204;
+} | ValidationError | NotFoundError | StorageError | InternalError;
+
 /** Unambiguous UTC instants, with milliseconds and a Z suffix. */
 model Slot {
   startsAt: string;

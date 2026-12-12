@@ -52,6 +52,9 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
   line-height: 1.65;
 }
+.type-actions {
+  margin-top: 16px;
+}
 .booking-details {
   max-width: 700px;
   margin-block: 24px;

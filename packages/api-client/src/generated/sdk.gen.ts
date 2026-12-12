@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateMeetingTypeData, CreateMeetingTypeErrors, CreateMeetingTypeResponses, GetAvailabilityData, GetAvailabilityErrors, GetAvailabilityResponses, GetBookingData, GetBookingErrors, GetBookingResponses, GetHealthData, GetHealthResponses, GetMeetingTypeByCodeData, GetMeetingTypeByCodeErrors, GetMeetingTypeByCodeResponses, ListBookingsData, ListBookingsErrors, ListBookingsResponses, ListMeetingTypesData, ListMeetingTypesErrors, ListMeetingTypesResponses } from './types.gen';
+import type { CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateMeetingTypeData, CreateMeetingTypeErrors, CreateMeetingTypeResponses, DeleteMeetingTypeData, DeleteMeetingTypeErrors, DeleteMeetingTypeResponses, GetAvailabilityData, GetAvailabilityErrors, GetAvailabilityResponses, GetBookingData, GetBookingErrors, GetBookingResponses, GetHealthData, GetHealthResponses, GetMeetingTypeByCodeData, GetMeetingTypeByCodeErrors, GetMeetingTypeByCodeResponses, ListBookingsData, ListBookingsErrors, ListBookingsResponses, ListMeetingTypesData, ListMeetingTypesErrors, ListMeetingTypesResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -57,5 +57,10 @@ export const createMeetingType = <ThrowOnError extends boolean = false>(options:
  * Read an available type by its public code.
  */
 export const getMeetingTypeByCode = <ThrowOnError extends boolean = false>(options: Options<GetMeetingTypeByCodeData, ThrowOnError>): RequestResult<GetMeetingTypeByCodeResponses, GetMeetingTypeByCodeErrors, ThrowOnError> => (options.client ?? client).get<GetMeetingTypeByCodeResponses, GetMeetingTypeByCodeErrors, ThrowOnError>({ url: '/api/meeting-types/by-code/{code}', ...options });
+
+/**
+ * Soft deletion retains bookings and reserves the code. Repeats also return 204.
+ */
+export const deleteMeetingType = <ThrowOnError extends boolean = false>(options: Options<DeleteMeetingTypeData, ThrowOnError>): RequestResult<DeleteMeetingTypeResponses, DeleteMeetingTypeErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMeetingTypeResponses, DeleteMeetingTypeErrors, ThrowOnError>({ url: '/api/meeting-types/{id}', ...options });
 
 export const getAvailability = <ThrowOnError extends boolean = false>(options: Options<GetAvailabilityData, ThrowOnError>): RequestResult<GetAvailabilityResponses, GetAvailabilityErrors, ThrowOnError> => (options.client ?? client).get<GetAvailabilityResponses, GetAvailabilityErrors, ThrowOnError>({ url: '/api/meeting-types/{id}/availability', ...options });

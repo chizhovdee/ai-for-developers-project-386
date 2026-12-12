@@ -232,6 +232,25 @@ test('неизвестный код не подменяется типом и д
   expect(screen.queryByText('Выбор времени и бронирование пока недоступны')).toBeNull();
 });
 
+test('deleted public type explains unavailability without opening a booking form', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json(
+        {
+          code: 'MEETING_TYPE_UNAVAILABLE',
+          message: 'Тип встречи недоступен',
+        },
+        { status: 404 },
+      ),
+    ),
+  );
+  renderApp('/book/intro');
+  await screen.findByRole('heading', { name: 'Тип встречи недоступен' });
+  expect(screen.queryByRole('button', { name: 'Подтвердить запись' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Все типы встреч' })).toBeDefined();
+});
+
 const bookingType = {
   id: 1,
   code: 'intro',
@@ -246,6 +265,82 @@ const bookingAvailability = {
   windowEndDate: '2027-01-10',
   slots: [{ startsAt: '2026-12-28T06:00:00.000Z', endsAt: '2026-12-28T06:30:00.000Z' }],
 };
+
+test('owner confirms deletion, retains the type during pending/error and removes it only after 204', async () => {
+  const requests: Request[] = [];
+  let respond!: (response: Response) => void;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      requests.push(request);
+      if (request.method === 'DELETE')
+        return new Promise<Response>((resolve) => {
+          respond = resolve;
+        });
+      return Response.json({ items: [bookingType] });
+    }),
+  );
+  renderApp('/owner/types');
+  fireEvent.click(await screen.findByRole('button', { name: 'Удалить тип Знакомство' }));
+  let dialog = within(await screen.findByRole('dialog', { name: 'Удалить тип встречи?' }));
+  expect(dialog.getByText(/Существующие бронирования останутся в силе/)).toBeDefined();
+  expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(0);
+  fireEvent.click(dialog.getByRole('button', { name: 'Не удалять' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('heading', { name: 'Знакомство' })).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Удалить тип Знакомство' }));
+  dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: 'Удалить' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Удаляем…' }));
+  await waitFor(() => expect(respond).toBeDefined());
+  expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
+  expect(requests.at(-1)?.url).toBe('http://localhost:3000/api/meeting-types/1');
+  expect(dialog.getByRole('button', { name: 'Удаляем…' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('heading', { name: 'Знакомство' })).toBeDefined();
+  respond(
+    Response.json(
+      { code: 'STORAGE_BUSY', message: 'Хранилище занято. Повторите запрос' },
+      { status: 503 },
+    ),
+  );
+  await dialog.findByRole('alert');
+  expect(screen.getByRole('heading', { name: 'Знакомство' })).toBeDefined();
+  fireEvent.click(dialog.getByRole('button', { name: 'Удалить' }));
+  await waitFor(() =>
+    expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(2),
+  );
+  respond(new Response(null, { status: 204 }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByRole('heading', { name: 'Знакомство' })).toBeNull();
+  await screen.findByText('Типов встреч пока нет');
+});
+
+test('lost deletion response keeps the type visible and retry uses the same internal id', async () => {
+  const deletedUrls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      if (request.method !== 'DELETE') return Response.json({ items: [bookingType] });
+      deletedUrls.push(request.url);
+      if (deletedUrls.length === 1) throw new TypeError('Connection reset');
+      return new Response(null, { status: 204 });
+    }),
+  );
+  renderApp('/owner/types');
+  fireEvent.click(await screen.findByRole('button', { name: 'Удалить тип Знакомство' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: 'Удалить' }));
+  await dialog.findByText(
+    'Не удалось подтвердить удаление. Проверьте соединение и повторите запрос',
+  );
+  expect(screen.getByRole('heading', { name: 'Знакомство' })).toBeDefined();
+  fireEvent.click(dialog.getByRole('button', { name: 'Удалить' }));
+  await screen.findByText('Типов встреч пока нет');
+  expect(deletedUrls).toEqual([
+    'http://localhost:3000/api/meeting-types/1',
+    'http://localhost:3000/api/meeting-types/1',
+  ]);
+});
 
 test('booking step preserves the draft across calendar navigation, shows field errors and blocks duplicate sends', async () => {
   vi.stubGlobal(
@@ -305,6 +400,42 @@ test('booking step preserves the draft across calendar navigation, shows field e
   expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true');
   expect(screen.getByLabelText('Email').getAttribute('aria-describedby')).toBe('guestEmail-error');
   expect((screen.getByLabelText('Заметка') as HTMLTextAreaElement).value).toBe(' Заметка ');
+});
+
+test('previously opened form cannot confirm a deleted type or silently choose another type', async () => {
+  let deleted = false;
+  const posts: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      if (request.method === 'POST') {
+        posts.push(await request.json());
+        deleted = true;
+        return Response.json(
+          { code: 'MEETING_TYPE_UNAVAILABLE', message: 'Тип встречи недоступен для новой записи' },
+          { status: 409 },
+        );
+      }
+      if (request.url.endsWith('/availability'))
+        return deleted
+          ? Response.json(
+              { code: 'MEETING_TYPE_UNAVAILABLE', message: 'Тип встречи недоступен' },
+              { status: 404 },
+            )
+          : Response.json(bookingAvailability);
+      return Response.json(bookingType);
+    }),
+  );
+  const history = renderApp('/book/intro');
+  fireEvent.click(await screen.findByRole('button', { name: /2026.*2026/ }));
+  fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Гость' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }));
+  await screen.findByText('Тип встречи недоступен для новой записи');
+  await screen.findByText('Тип встречи недоступен');
+  expect(screen.queryByRole('button', { name: 'Подтвердить запись' })).toBeNull();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ meetingTypeId: 1 });
+  expect(history.location.pathname).toBe('/book/intro');
 });
 
 for (const [code, message] of [

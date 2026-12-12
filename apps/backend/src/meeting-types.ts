@@ -1,3 +1,5 @@
+import type { DatabaseSync } from 'node:sqlite';
+
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
@@ -6,6 +8,21 @@ export class ApiFailure extends Error {
     readonly fieldErrors?: { field: string; message: string }[],
   ) {
     super(message);
+  }
+}
+
+// Serialize with confirmation's writer transaction. Success is reported only
+// after commit; a failed commit leaves neither deletion nor an open transaction.
+export function deleteMeetingType(db: DatabaseSync, id: number) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!db.prepare('SELECT id FROM meeting_types WHERE id = ?').get(id))
+      throw new ApiFailure(404, 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
+    db.prepare('UPDATE meeting_types SET deleted = 1 WHERE id = ?').run(id);
+    db.exec('COMMIT');
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
   }
 }
 

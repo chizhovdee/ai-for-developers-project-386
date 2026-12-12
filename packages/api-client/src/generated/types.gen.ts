@@ -347,6 +347,45 @@ export type GetMeetingTypeByCodeResponses = {
 
 export type GetMeetingTypeByCodeResponse = GetMeetingTypeByCodeResponses[keyof GetMeetingTypeByCodeResponses];
 
+export type DeleteMeetingTypeData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/meeting-types/{id}';
+};
+
+export type DeleteMeetingTypeErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type DeleteMeetingTypeError = DeleteMeetingTypeErrors[keyof DeleteMeetingTypeErrors];
+
+export type DeleteMeetingTypeResponses = {
+    /**
+     * There is no content to send for this request, but the headers may be useful.
+     */
+    204: void;
+};
+
+export type DeleteMeetingTypeResponse = DeleteMeetingTypeResponses[keyof DeleteMeetingTypeResponses];
+
 export type GetAvailabilityData = {
     body?: never;
     path: {

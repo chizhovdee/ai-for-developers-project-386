@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, onTestFinished, test } from 'vitest';
 import {
   createMeetingType,
+  deleteMeetingType,
   createBooking,
   getBooking,
   getHealth,
@@ -186,6 +187,188 @@ async function bookingFixture() {
   };
   return { ...fixtureData, first, second, body };
 }
+
+test('deleting a type preserves its booking, occupancy and reserved code across restart', async () => {
+  const { first, second, body, start } = await bookingFixture();
+  const original = await createBooking({ baseUrl: first.address, body, throwOnError: true });
+  for (const server of [second, first]) {
+    const { response } = await deleteMeetingType({
+      baseUrl: server.address,
+      path: { id: 1 },
+      throwOnError: true,
+    });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+  }
+  await first.stop();
+  await second.stop();
+  const { address: baseUrl } = await start('2026-12-28T05:00:00.000Z');
+  const expected = { ...original.data.booking, meetingTypeDeleted: true };
+  expect((await getBooking({ baseUrl, path: { id: 1 }, throwOnError: true })).data.booking).toEqual(
+    expected,
+  );
+  expect((await createBooking({ baseUrl, body, throwOnError: true })).data.booking).toEqual(
+    expected,
+  );
+  expect((await listBookings({ baseUrl, throwOnError: true })).data.items).toEqual([expected]);
+  expect(
+    (await listMeetingTypes({ baseUrl, throwOnError: true })).data.items.map((item) => item.id),
+  ).toEqual([2]);
+  for (const response of [
+    await getMeetingTypeByCode({ baseUrl, path: { code: 'short' } }),
+    await getAvailability({ baseUrl, path: { id: 1 } }),
+  ]) {
+    expect(response.response?.status).toBe(404);
+    expect(response.error?.code).toBe('MEETING_TYPE_UNAVAILABLE');
+  }
+  const unavailable = await createBooking({ baseUrl, body: { ...body, requestId: randomUUID() } });
+  expect(unavailable.response?.status).toBe(409);
+  expect(unavailable.error?.code).toBe('MEETING_TYPE_UNAVAILABLE');
+  const conflict = await createBooking({
+    baseUrl,
+    body: { ...body, meetingTypeId: 2, requestId: randomUUID() },
+  });
+  expect(conflict.response?.status).toBe(409);
+  expect(conflict.error?.code).toBe('SLOT_CONFLICT');
+  const availability = await getAvailability({ baseUrl, path: { id: 2 }, throwOnError: true });
+  expect(availability.data.slots.some((slot) => slot.startsAt === body.startsAt)).toBe(false);
+  const duplicate = await createMeetingType({
+    baseUrl,
+    body: { code: 'short', name: 'Другой', description: 'Вопросы', durationMinutes: 5 },
+  });
+  expect(duplicate.response?.status).toBe(409);
+  expect(duplicate.error?.code).toBe('MEETING_TYPE_CODE_TAKEN');
+  const next = await createMeetingType({
+    baseUrl,
+    body: { code: 'next', name: 'Другой', description: 'Вопросы', durationMinutes: 5 },
+    throwOnError: true,
+  });
+  expect(next.data.id).toBe(3);
+});
+
+test('delete validates internal ids and rolls back writer/commit failures before a safe retry', async () => {
+  const { first, second, databasePath } = await bookingFixture();
+  for (const id of ['0', '-1', '1.1', 'abc', '01', '9007199254740992']) {
+    const response = await fetch(`${first.address}/api/meeting-types/${id}`, { method: 'DELETE' });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+  }
+  const missing = await deleteMeetingType({ baseUrl: first.address, path: { id: 999 } });
+  expect(missing.response?.status).toBe(404);
+  expect(missing.error).toEqual({
+    code: 'MEETING_TYPE_NOT_FOUND',
+    message: 'Тип встречи не найден',
+  });
+  const db = new DatabaseSync(databasePath, { timeout: 250 });
+  try {
+    for (const lock of ['writer', 'reader']) {
+      db.exec(lock === 'writer' ? 'BEGIN IMMEDIATE' : 'BEGIN');
+      db.prepare('SELECT * FROM meeting_types').all();
+      const blocked = await deleteMeetingType({ baseUrl: first.address, path: { id: 1 } });
+      expect(blocked.response?.status).toBe(503);
+      expect(blocked.error).toEqual({
+        code: 'STORAGE_BUSY',
+        message: 'Хранилище занято. Повторите запрос',
+      });
+      db.exec('ROLLBACK');
+      expect(
+        (
+          await getMeetingTypeByCode({
+            baseUrl: second.address,
+            path: { code: 'short' },
+            throwOnError: true,
+          })
+        ).data.id,
+      ).toBe(1);
+    }
+    db.exec(
+      "CREATE TRIGGER test_delete_failure BEFORE UPDATE OF deleted ON meeting_types BEGIN SELECT RAISE(ABORT, 'private deletion diagnostic'); END",
+    );
+    const failed = await deleteMeetingType({ baseUrl: first.address, path: { id: 1 } });
+    expect(failed.response?.status).toBe(500);
+    expect(failed.error).toEqual({
+      code: 'INTERNAL_ERROR',
+      message: 'Не удалось выполнить запрос',
+    });
+    db.exec('DROP TRIGGER test_delete_failure');
+    const retry = await deleteMeetingType({
+      baseUrl: first.address,
+      path: { id: 1 },
+      throwOnError: true,
+    });
+    expect(retry.response.status).toBe(204);
+  } finally {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    db.close();
+  }
+});
+
+test('two processes serialize creation against deletion in both committed orders and concurrent races', async () => {
+  const { first, second, body, databasePath } = await bookingFixture();
+  const create = (meetingTypeId: number, startsAt: string) =>
+    createBooking({
+      baseUrl: first.address,
+      body: { ...body, meetingTypeId, startsAt, requestId: randomUUID() },
+    });
+  // Both committed orders are deterministic; the race below must allow only these outcomes.
+  const before = await create(1, body.startsAt);
+  expect(before.response?.status).toBe(201);
+  await deleteMeetingType({ baseUrl: second.address, path: { id: 1 }, throwOnError: true });
+  await deleteMeetingType({ baseUrl: second.address, path: { id: 2 }, throwOnError: true });
+  const after = await create(2, '2026-12-28T09:00:00.000Z');
+  expect(after.response?.status).toBe(409);
+  expect(after.error?.code).toBe('MEETING_TYPE_UNAVAILABLE');
+  for (let round = 0; round < 4; round++) {
+    const type = await createMeetingType({
+      baseUrl: first.address,
+      body: {
+        code: `race-${round}`,
+        name: 'Гонка',
+        description: 'Вопросы',
+        durationMinutes: 30,
+      },
+      throwOnError: true,
+    });
+    const [created, removed] = await Promise.all([
+      create(type.data.id, `2026-12-29T${String(6 + round).padStart(2, '0')}:00:00.000Z`),
+      deleteMeetingType({ baseUrl: second.address, path: { id: type.data.id } }),
+    ]);
+    expect(removed.response?.status).toBe(204);
+    expect([201, 409]).toContain(created.response?.status);
+    const saved = created.data
+      ? await getBooking({
+          baseUrl: second.address,
+          path: { id: created.data.booking.id },
+          throwOnError: true,
+        })
+      : undefined;
+    expect({ booking: saved?.data.booking, error: created.error?.code }).toEqual(
+      created.data
+        ? { booking: { ...created.data.booking, meetingTypeDeleted: true }, error: undefined }
+        : { booking: undefined, error: 'MEETING_TYPE_UNAVAILABLE' },
+    );
+    expect((await create(type.data.id, '2026-12-30T06:00:00.000Z')).error?.code).toBe(
+      'MEETING_TYPE_UNAVAILABLE',
+    );
+  }
+  const db = new DatabaseSync(databasePath, { timeout: 250 });
+  try {
+    expect(
+      db.prepare('SELECT count(*) AS count FROM meeting_types WHERE deleted = 0').get()?.count,
+    ).toBe(0);
+    expect(
+      db.prepare("SELECT count(*) AS count FROM bookings WHERE status != 'confirmed'").get()?.count,
+    ).toBe(0);
+    expect(
+      db.prepare('SELECT count(*) AS count FROM bookings WHERE meetingTypeId = 2').get()?.count,
+    ).toBe(0);
+    expect(
+      db.prepare('SELECT count(*) AS count FROM bookings WHERE meetingTypeId = 1').get()?.count,
+    ).toBe(1);
+  } finally {
+    db.close();
+  }
+});
 
 test('booking input validation and authoritative time rules use actual HTTP error envelopes', async () => {
   const { first, body } = await bookingFixture();
