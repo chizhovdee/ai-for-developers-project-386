@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 
-import { MantineProvider } from '@mantine/core';
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { routeTree } from './App';
+import { renderRoute } from '../test/render';
 import type { Booking } from '@calendar/api-client';
 
 beforeEach(() => {
@@ -24,14 +22,7 @@ afterEach(() => {
 });
 
 function renderOwner(location = '/owner/meetings') {
-  const history = createMemoryHistory({ initialEntries: [location] });
-  const router = createRouter({ routeTree, history });
-  render(
-    <MantineProvider>
-      <RouterProvider router={router} />
-    </MantineProvider>,
-  );
-  return history;
+  return renderRoute(location);
 }
 
 test('owner meetings distinguishes initial loading, initial failure with retry, and successful empty snapshot', async () => {

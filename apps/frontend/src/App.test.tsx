@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 
-import { MantineProvider } from '@mantine/core';
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { routeTree } from './App';
+import { renderRoute } from './test/render';
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn());
@@ -27,15 +25,7 @@ afterEach(() => {
 });
 
 function renderApp(initialLocation = '/') {
-  const history = createMemoryHistory({ initialEntries: [initialLocation] });
-  const router = createRouter({ routeTree, history });
-  render(
-    <MantineProvider>
-      <RouterProvider router={router} />
-    </MantineProvider>,
-  );
-
-  return history;
+  return renderRoute(initialLocation);
 }
 
 test('гость видит объяснение записи и переход к ней', async () => {
@@ -232,6 +222,39 @@ test('неизвестный код не подменяется типом и д
   expect(screen.queryByText('Выбор времени и бронирование пока недоступны')).toBeNull();
 });
 
+test('a late create response refreshes the list without closing a newly opened draft', async () => {
+  let respond!: (response: Response) => void;
+  const item = { id: 1, code: 'late', name: 'Поздний ответ', description: '', durationMinutes: 30 };
+  let created = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<(request: Request) => Promise<Response>>(async (request) => {
+      if (request.method === 'POST')
+        return new Promise((resolve) => {
+          respond = resolve;
+        });
+      return Response.json({ items: created ? [item] : [] });
+    }),
+  );
+  renderApp('/owner/types');
+  fireEvent.click(await screen.findByRole('button', { name: 'Создать тип встречи' }));
+  let dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: /^Создать$/ }));
+  await waitFor(() => expect(respond).toBeDefined());
+  fireEvent.click(dialog.getByRole('button', { name: 'Отмена' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Создать тип встречи' }));
+  dialog = within(await screen.findByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText('Публичный код'), { target: { value: 'new-draft' } });
+  created = true;
+  respond(Response.json(item, { status: 201 }));
+  await waitFor(() =>
+    expect(screen.getByRole('heading', { name: 'Поздний ответ', hidden: true })).toBeDefined(),
+  );
+  expect((screen.getByLabelText('Публичный код') as HTMLInputElement).value).toBe('new-draft');
+  expect(screen.getByRole('dialog')).toBeDefined();
+});
+
 test('deleted public type explains unavailability without opening a booking form', async () => {
   vi.stubGlobal(
     'fetch',
@@ -291,7 +314,7 @@ test('owner confirms deletion, retains the type during pending/error and removes
   fireEvent.click(screen.getByRole('button', { name: 'Удалить тип Знакомство' }));
   dialog = within(await screen.findByRole('dialog'));
   fireEvent.click(dialog.getByRole('button', { name: 'Удалить' }));
-  fireEvent.click(dialog.getByRole('button', { name: 'Удаляем…' }));
+  fireEvent.click(await dialog.findByRole('button', { name: 'Удаляем…' }));
   await waitFor(() => expect(respond).toBeDefined());
   expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
   expect(requests.at(-1)?.url).toBe('http://localhost:3000/api/meeting-types/1');

@@ -1,46 +1,9 @@
-import { useEffect, useState } from 'react';
-import { getAvailability, type Availability, type Slot } from '@calendar/api-client';
-
-export function deviceTimeZone() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return undefined;
-  }
-}
-
-export function guestZone(timeZone: string | undefined) {
-  try {
-    if (!timeZone) throw new Error('Missing device zone');
-    new Intl.DateTimeFormat('ru', { timeZone }).format();
-    return { timeZone, fallback: false };
-  } catch {
-    return { timeZone: 'Europe/Moscow', fallback: true };
-  }
-}
-
-function localDate(instant: string, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(instant));
-  const part = (type: string) => parts.find((item) => item.type === type)!.value;
-  return `${part('year')}-${part('month')}-${part('day')}`;
-}
-
-export function intervalLabel(slot: Slot, timeZone: string) {
-  const format = new Intl.DateTimeFormat('ru', {
-    timeZone,
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  return `${format.format(new Date(slot.startsAt))} — ${format.format(new Date(slot.endsAt))}`;
-}
+import { useState } from 'react';
+import { Alert, Button } from '@mantine/core';
+import type { Availability, Slot } from '@calendar/api-client';
+import { deviceTimeZone, guestZone, intervalLabel, localDate } from '../time';
+import { apiFailure, useAvailability } from '../server-state';
+import './calendar.css';
 
 function Calendar({
   availability,
@@ -93,7 +56,9 @@ function Calendar({
       <h2>Свободное время</h2>
       <p>Часовой пояс: {timeZone}</p>
       {fallback && (
-        <p role="alert">Не удалось определить часовой пояс устройства. Используется Москва.</p>
+        <Alert role="alert" color="orange">
+          Не удалось определить часовой пояс устройства. Используется Москва.
+        </Alert>
       )}
       <p>
         Диапазон местных дат: {rangeStart} — {rangeEnd}
@@ -103,13 +68,14 @@ function Calendar({
       ) : (
         <>
           <div className="calendar-navigation">
-            <button
+            <Button
+              variant="default"
               aria-label="Предыдущий месяц"
               disabled={month <= rangeStart.slice(0, 7)}
               onClick={() => changeMonth(-1)}
             >
               ←
-            </button>
+            </Button>
             <h3 aria-live="polite">
               {new Intl.DateTimeFormat('ru', {
                 month: 'long',
@@ -117,13 +83,14 @@ function Calendar({
                 timeZone: 'UTC',
               }).format(monthStart)}
             </h3>
-            <button
+            <Button
+              variant="default"
               aria-label="Следующий месяц"
               disabled={month >= rangeEnd.slice(0, 7)}
               onClick={() => changeMonth(1)}
             >
               →
-            </button>
+            </Button>
           </div>
           <table className="calendar-month" aria-label="Календарь свободных дат">
             <thead>
@@ -141,7 +108,8 @@ function Calendar({
                   {cells.slice(week * 7, week * 7 + 7).map((date, index) => (
                     <td key={date ?? index}>
                       {date && (
-                        <button
+                        <Button
+                          variant={selectedDate === date ? 'filled' : 'default'}
                           aria-label={date}
                           aria-pressed={selectedDate === date}
                           disabled={!byDay.has(date)}
@@ -151,7 +119,7 @@ function Calendar({
                           }}
                         >
                           {Number(date.slice(-2))}
-                        </button>
+                        </Button>
                       )}
                     </td>
                   ))}
@@ -164,7 +132,9 @@ function Calendar({
           </h3>
           <div className="slot-list">
             {(byDay.get(selectedDate) ?? []).map((slot) => (
-              <button
+              <Button
+                variant={selectedSlot?.startsAt === slot.startsAt ? 'filled' : 'default'}
+                className="slot-button"
                 key={slot.startsAt}
                 aria-pressed={selectedSlot?.startsAt === slot.startsAt}
                 onClick={() => {
@@ -173,7 +143,7 @@ function Calendar({
                 }}
               >
                 {intervalLabel(slot, timeZone)}
-              </button>
+              </Button>
             ))}
           </div>
           {selectedSlot && <output>Выбрано: {intervalLabel(selectedSlot, timeZone)}</output>}
@@ -193,46 +163,26 @@ export function AvailabilityCalendar({
   timeZone?: string;
   onSelect?: (slot: Slot, timeZone: string) => void;
 }) {
-  const [availability, setAvailability] = useState<Availability>();
-  const [state, setState] = useState<'loading' | 'ready' | 'error' | 'missing'>('loading');
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    let active = true;
-    getAvailability({ baseUrl: window.location.origin, path: { id: meetingTypeId } })
-      .then((result) => {
-        if (!active) return;
-        if (result.data) {
-          setAvailability(result.data);
-          setState('ready');
-        } else setState(result.response?.status === 404 ? 'missing' : 'error');
-      })
-      .catch(() => {
-        if (active) setState('error');
-      });
-    return () => {
-      active = false;
-    };
-  }, [meetingTypeId, revision]);
+  const query = useAvailability(meetingTypeId);
+  const availability = query.data;
+  const missing = apiFailure(query.error)?.status === 404;
   return (
     <>
-      {state === 'loading' && <output>Загружаем свободное время…</output>}
-      {state === 'missing' && <p role="alert">Тип встречи недоступен</p>}
-      {state === 'error' && (
-        <div role="alert">
-          <p>Не удалось загрузить свободное время</p>
-          <button
-            onClick={() => {
-              setState('loading');
-              setRevision((value) => value + 1);
-            }}
-          >
-            Повторить
-          </button>
-        </div>
+      {query.isFetching && <output>Загружаем свободное время…</output>}
+      {!query.isFetching && query.isError && missing && (
+        <Alert role="alert" color="orange">
+          Тип встречи недоступен
+        </Alert>
       )}
-      {state === 'ready' && availability && (
+      {!query.isFetching && query.isError && !missing && (
+        <Alert role="alert" color="orange">
+          <p>Не удалось загрузить свободное время</p>
+          <Button onClick={() => void query.refetch()}>Повторить</Button>
+        </Alert>
+      )}
+      {!query.isFetching && !query.isError && availability && (
         <Calendar
-          key={`${meetingTypeId}-${revision}-${timeZone}`}
+          key={`${meetingTypeId}-${query.dataUpdatedAt}-${timeZone}`}
           availability={availability}
           timeZone={timeZone}
           onSelect={onSelect}

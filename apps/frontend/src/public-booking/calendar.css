@@ -1,0 +1,49 @@
+.availability {
+  max-width: 700px;
+  margin-block: 28px;
+  padding: clamp(12px, 3vw, 24px);
+  border-radius: 20px;
+  background: #ffffffeb;
+  overflow-wrap: anywhere;
+}
+.calendar-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.calendar-navigation h3 {
+  text-align: center;
+}
+.calendar-month {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 3px 6px;
+}
+.calendar-month th {
+  font-size: 13px;
+}
+.calendar-month td {
+  text-align: center;
+  padding: 0;
+}
+.calendar-month button {
+  width: 100%;
+  padding: 2px;
+}
+.slot-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 8px;
+}
+.slot-button {
+  height: auto;
+  min-height: 44px;
+  padding: 10px;
+}
+.slot-button .mantine-Button-label {
+  white-space: normal;
+}

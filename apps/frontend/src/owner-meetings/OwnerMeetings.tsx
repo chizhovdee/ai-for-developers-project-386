@@ -1,38 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { listBookings, type Booking, type BookingList } from '@calendar/api-client';
-import { intervalLabel } from './AvailabilityCalendar';
-import { OwnerNavigation } from './OwnerNavigation';
-import { CancelBooking } from './CancelBooking';
+import { useRef, useState } from 'react';
+import { Button, Alert, Card } from '@mantine/core';
+import type { Booking } from '@calendar/api-client';
+import { intervalLabel } from '../time';
+import { OwnerNavigation } from '../OwnerNavigation';
+import { CancelBooking } from '../booking/CancelBooking';
+import { useOwnerMeetings } from '../server-state';
 
 export function OwnerMeetings() {
-  const [snapshot, setSnapshot] = useState<BookingList>();
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [revision, setRevision] = useState(0);
+  const query = useOwnerMeetings();
+  const snapshot = query.data;
   const [cancelling, setCancelling] = useState<Booking>();
   const [notice, setNotice] = useState<string>();
   const cancelTrigger = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    let active = true;
-    listBookings({ baseUrl: window.location.origin })
-      .then((response) => {
-        if (!active) return;
-        if (response.data) {
-          setSnapshot(response.data);
-          setState('ready');
-        } else setState('error');
-      })
-      .catch(() => {
-        if (active) setState('error');
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision]);
-
   function refresh() {
-    setState('loading');
-    setRevision((value) => value + 1);
+    void query.refetch();
   }
 
   return (
@@ -47,27 +29,27 @@ export function OwnerMeetings() {
       </p>
       <p>Часовой пояс: Москва (Europe/Moscow)</p>
       <p>Это снимок списка. Для получения актуальных данных нажмите «Обновить».</p>
-      <button onClick={refresh} disabled={state === 'loading' || Boolean(cancelling)}>
+      <Button onClick={refresh} disabled={query.isFetching || Boolean(cancelling)}>
         Обновить
-      </button>
+      </Button>
       {notice && <output className="operation-status">{notice}</output>}
-      {state === 'loading' && (
+      {query.isFetching && (
         <output>{snapshot ? 'Обновляем встречи…' : 'Загружаем встречи…'}</output>
       )}
-      {state === 'error' && (
-        <div role="alert">
+      {query.isError && !query.isFetching && (
+        <Alert color="orange" role="alert">
           <p>
             {snapshot
               ? 'Не удалось обновить встречи. Показан прежний список.'
               : 'Не удалось загрузить встречи'}
           </p>
-          {!snapshot && <button onClick={refresh}>Повторить</button>}
-        </div>
+          {!snapshot && <Button onClick={refresh}>Повторить</Button>}
+        </Alert>
       )}
       {snapshot?.items.length === 0 && <p>Предстоящих встреч пока нет</p>}
       <div className="type-list">
         {snapshot?.items.map((meeting) => (
-          <article key={meeting.id} className="type-card booking-details">
+          <Card component="article" key={meeting.id} className="type-card booking-details">
             <h2>{meeting.meetingTypeName}</h2>
             <p>{meeting.durationMinutes} мин</p>
             <p>{intervalLabel(meeting, 'Europe/Moscow')}</p>
@@ -83,9 +65,9 @@ export function OwnerMeetings() {
                 </>
               )}
             </dl>
-            <button
+            <Button
               aria-label={`Отменить встречу ${meeting.meetingTypeName} — ${meeting.guestName}`}
-              disabled={state === 'loading'}
+              disabled={query.isFetching}
               onClick={() => {
                 cancelTrigger.current = document.activeElement as HTMLElement;
                 setNotice(undefined);
@@ -93,8 +75,8 @@ export function OwnerMeetings() {
               }}
             >
               Отменить встречу
-            </button>
-          </article>
+            </Button>
+          </Card>
         ))}
       </div>
       {cancelling && (
@@ -109,15 +91,6 @@ export function OwnerMeetings() {
             setCancelling(undefined);
             setNotice(
               result.booking.status === 'cancelled' ? 'Встреча отменена' : 'Время встречи прошло',
-            );
-            // The committed result is authoritative even if reloading the other
-            // meetings fails; never show a known-cancelled row as still active.
-            setSnapshot(
-              (current) =>
-                current && {
-                  ...current,
-                  items: current.items.filter((item) => item.id !== result.booking.id),
-                },
             );
             heading.current?.focus();
             refresh();

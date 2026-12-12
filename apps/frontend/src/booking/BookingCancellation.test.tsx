@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 
-import { MantineProvider } from '@mantine/core';
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { routeTree } from './App';
+import { renderRoute } from '../test/render';
 import type { BookingResult } from '@calendar/api-client';
 
 const original: BookingResult = {
@@ -46,14 +44,39 @@ afterEach(() => {
 });
 
 function open(location = '/bookings/8') {
-  const history = createMemoryHistory({ initialEntries: [location] });
-  const router = createRouter({ routeTree, history });
-  render(
-    <MantineProvider>
-      <RouterProvider router={router} />
-    </MantineProvider>,
-  );
+  return renderRoute(location);
 }
+
+test('a late pre-cancellation read cannot resurrect an authoritatively cancelled booking', async () => {
+  let reads = 0;
+  let staleRead!: (response: Response) => void;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<(request: Request) => Promise<Response>>(async (request) => {
+      if (request.method === 'POST') return Response.json(cancelled);
+      if (!request.url.endsWith('/bookings/8')) return Response.json({ items: [] });
+      if (++reads === 1) return Response.json(original);
+      return new Promise((resolve) => {
+        staleRead = resolve;
+      });
+    }),
+  );
+  const history = open();
+  await screen.findByRole('heading', { name: 'Запись подтверждена' });
+  fireEvent.click(screen.getByRole('link', { name: 'Все типы встреч' }));
+  await screen.findByRole('heading', { name: 'Типы встреч' });
+  history.back();
+  fireEvent.click(await screen.findByRole('button', { name: 'Отменить встречу' }));
+  await waitFor(() => expect(staleRead).toBeDefined());
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(dialog.getByRole('button', { name: 'Отменить встречу' }));
+  await screen.findByRole('heading', { name: 'Встреча отменена' });
+  staleRead(Response.json(original));
+  // Wait for that stale response to finish parsing, not just for a cached heading.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.queryByRole('heading', { name: 'Запись подтверждена' })).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Встреча отменена' })).toBeDefined();
+});
 
 test('guest confirms cancellation of an ongoing deleted-type booking only after the actual response', async () => {
   let respond!: (response: Response) => void;

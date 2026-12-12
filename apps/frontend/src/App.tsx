@@ -1,8 +1,10 @@
 import { createRootRoute, createRoute, Link, Outlet, redirect } from '@tanstack/react-router';
 import './App.css';
-import { MeetingTypePage, MeetingTypes } from './MeetingTypes';
-import { BookingPage } from './Booking';
-import { OwnerMeetings } from './OwnerMeetings';
+import './meeting-presentation.css';
+import { MeetingTypePage, MeetingTypes } from './public-booking/MeetingTypes';
+import { OwnerTypes } from './owner-types/OwnerTypes';
+import { BookingPage } from './booking/BookingPage';
+import { OwnerMeetings } from './owner-meetings/OwnerMeetings';
 
 function LandingPage() {
   return (
@@ -82,7 +84,7 @@ const ownerRoute = createRoute({
 const ownerTypesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/owner/types',
-  component: () => <MeetingTypes owner />,
+  component: OwnerTypes,
 });
 const ownerMeetingsRoute = createRoute({
   getParentRoute: () => rootRoute,
