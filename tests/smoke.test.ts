@@ -11,6 +11,7 @@ import {
   getMeetingTypeByCode,
   getAvailability,
   listMeetingTypes,
+  listBookings,
 } from '../packages/api-client/src/generated';
 import { startProduction } from './helpers/production';
 import { insertBooking } from './helpers/bookings';
@@ -31,6 +32,86 @@ async function fixture() {
   }
   return { start, databasePath };
 }
+
+test('owner list is an ordered server-time snapshot across all types, including deleted types and distant meetings', async () => {
+  const { start, databasePath } = await fixture();
+  const now = '2026-12-28T07:00:00.000Z';
+  const { address: baseUrl } = await start(now);
+  const empty = await listBookings({ baseUrl, throwOnError: true });
+  expect(empty.response.status).toBe(200);
+  expect(empty.data).toEqual({ serverNow: now, items: [] });
+  for (const [code, durationMinutes] of [
+    ['short', 30],
+    ['long', 60],
+  ] as const) {
+    await createMeetingType({
+      baseUrl,
+      body: { code, durationMinutes, name: code, description: 'Вопросы' },
+      throwOnError: true,
+    });
+  }
+  // Deliberately insert out of chronological order, outside the availability window too.
+  insertBooking(databasePath, 2, '2027-03-01T07:00:00.000Z', '2027-03-01T08:00:00.000Z');
+  insertBooking(databasePath, 1, now, '2026-12-28T07:30:00.000Z');
+  insertBooking(databasePath, 2, '2026-12-28T06:00:00.000Z', now);
+  insertBooking(
+    databasePath,
+    1,
+    '2026-12-28T07:30:00.000Z',
+    '2026-12-28T08:00:00.000Z',
+    'cancelled',
+  );
+  insertBooking(databasePath, 1, '2026-12-27T06:00:00.000Z', '2026-12-27T06:30:00.000Z');
+  const db = new DatabaseSync(databasePath, { timeout: 250 });
+  try {
+    db.exec(
+      "UPDATE meeting_types SET deleted = 1 WHERE id = 2; UPDATE bookings SET note = '' WHERE id = 2",
+    );
+  } finally {
+    db.close();
+  }
+  const response = await listBookings({ baseUrl, throwOnError: true });
+  expect(response.response.status).toBe(200);
+  expect(response.data).toEqual({
+    serverNow: now,
+    items: [
+      {
+        id: 2,
+        meetingTypeId: 1,
+        meetingTypeCode: 'short',
+        meetingTypeName: 'short',
+        durationMinutes: 30,
+        meetingTypeDeleted: false,
+        startsAt: now,
+        endsAt: '2026-12-28T07:30:00.000Z',
+        guestName: 'Вымышленный гость',
+        guestEmail: 'guest@example.test',
+        note: null,
+        status: 'confirmed',
+      },
+      {
+        id: 1,
+        meetingTypeId: 2,
+        meetingTypeCode: 'long',
+        meetingTypeName: 'long',
+        durationMinutes: 60,
+        meetingTypeDeleted: true,
+        startsAt: '2027-03-01T07:00:00.000Z',
+        endsAt: '2027-03-01T08:00:00.000Z',
+        guestName: 'Вымышленный гость',
+        guestEmail: 'guest@example.test',
+        note: 'Вымышленная заметка',
+        status: 'confirmed',
+      },
+    ],
+  });
+  const { address: later } = await start('2026-12-28T07:00:00.001Z');
+  const current = await listBookings({ baseUrl: later, throwOnError: true });
+  expect(current.data.items.map((item) => item.id)).toEqual([2, 1]);
+  const { address: ending } = await start('2026-12-28T07:30:00.000Z');
+  const ended = await listBookings({ baseUrl: ending, throwOnError: true });
+  expect(ended.data.items.map((item) => item.id)).toEqual([1]);
+});
 
 test('booking confirmation commits normalized data and replays the same permanent object', async () => {
   const { start } = await fixture();
@@ -470,7 +551,14 @@ test('production monolith starts and serves the API and frontend', async () => {
     expect(response.status).toBe(200);
     expect((await response.text()).length).toBeGreaterThan(0);
   }
-  for (const url of ['/book', '/owner', '/owner/types', '/book/intro-call', '/bookings/1']) {
+  for (const url of [
+    '/book',
+    '/owner',
+    '/owner/types',
+    '/owner/meetings',
+    '/book/intro-call',
+    '/bookings/1',
+  ]) {
     const response = await fetch(new URL(url, address));
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/html');

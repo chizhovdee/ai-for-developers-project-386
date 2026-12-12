@@ -134,6 +134,18 @@ model BookingResult {
   booking: Booking;
 }
 
+/** Snapshot of all confirmed bookings whose end is strictly after serverNow.
+ * Includes ongoing meetings and deleted types, without a booking-window limit.
+ */
+model BookingList {
+  serverNow: string;
+  /** Ordered by start, earliest first. */
+  items: Booking[];
+}
+
+@get @route("/api/bookings")
+op listBookings(): BookingList | StorageError | InternalError;
+
 @post @route("/api/bookings")
 op createBooking(@body body: CreateBooking): {
   @statusCode statusCode: 201;

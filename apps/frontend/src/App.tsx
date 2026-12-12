@@ -1,7 +1,8 @@
-import { createRootRoute, createRoute, Link, Outlet } from '@tanstack/react-router';
+import { createRootRoute, createRoute, Link, Outlet, redirect } from '@tanstack/react-router';
 import './App.css';
 import { MeetingTypePage, MeetingTypes } from './MeetingTypes';
 import { BookingPage } from './Booking';
+import { OwnerMeetings } from './OwnerMeetings';
 
 function LandingPage() {
   return (
@@ -29,21 +30,6 @@ function LandingPage() {
           <li>Запишитесь на звонок</li>
         </ol>
       </section>
-    </main>
-  );
-}
-
-function OwnerPage() {
-  return (
-    <main className="placeholder" aria-labelledby="page-title">
-      <p className="eyebrow">Владелец календаря</p>
-      <h1 id="page-title">Ваш календарь</h1>
-      <p className="description">
-        Учебный проект без авторизации и защиты доступа. Используйте только вымышленные данные.
-      </p>
-      <Link className="primary-link" to="/owner/types">
-        Типы встреч
-      </Link>
     </main>
   );
 }
@@ -89,12 +75,19 @@ const bookingRoute = createRoute({
 const ownerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/owner',
-  component: OwnerPage,
+  beforeLoad: () => {
+    throw redirect({ to: '/owner/types', replace: true });
+  },
 });
 const ownerTypesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/owner/types',
   component: () => <MeetingTypes owner />,
+});
+const ownerMeetingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/owner/meetings',
+  component: OwnerMeetings,
 });
 const typeRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -117,6 +110,7 @@ export const routeTree = rootRoute.addChildren([
   bookingRoute,
   ownerRoute,
   ownerTypesRoute,
+  ownerMeetingsRoute,
   typeRoute,
   permanentBookingRoute,
 ]);

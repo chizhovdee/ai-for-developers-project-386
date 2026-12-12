@@ -57,25 +57,39 @@ export function positiveId(value: string) {
   return id;
 }
 
-export function readBooking(db: DatabaseSync, id: number, now: Date) {
-  const row = db
-    .prepare(`
+const bookingSelection = `
     SELECT b.id, b.meetingTypeId, t.code AS meetingTypeCode, t.name AS meetingTypeName,
       t.durationMinutes, t.deleted AS meetingTypeDeleted, b.startsAt, b.endsAt,
       b.guestName, b.guestEmail, b.note, b.status
-    FROM bookings b JOIN meeting_types t ON t.id = b.meetingTypeId WHERE b.id = ?
-  `)
-    .get(id);
+    FROM bookings b JOIN meeting_types t ON t.id = b.meetingTypeId`;
+
+function bookingResponse(row: Record<string, unknown>) {
+  return {
+    ...row,
+    meetingTypeDeleted: Boolean(row.meetingTypeDeleted),
+    note: row.note || null,
+    startsAt: new Date(Number(row.startsAt)).toISOString(),
+    endsAt: new Date(Number(row.endsAt)).toISOString(),
+  };
+}
+
+export function listBookings(db: DatabaseSync, now: Date) {
+  return {
+    serverNow: now.toISOString(),
+    items: db
+      .prepare(`${bookingSelection}
+        WHERE b.status = 'confirmed' AND b.endsAt > ? ORDER BY b.startsAt, b.id`)
+      .all(now.getTime())
+      .map(bookingResponse),
+  };
+}
+
+export function readBooking(db: DatabaseSync, id: number, now: Date) {
+  const row = db.prepare(`${bookingSelection} WHERE b.id = ?`).get(id);
   if (!row) throw new ApiFailure(404, 'BOOKING_NOT_FOUND', 'Бронирование не найдено');
   return {
     serverNow: now.toISOString(),
-    booking: {
-      ...row,
-      meetingTypeDeleted: Boolean(row.meetingTypeDeleted),
-      note: row.note || null,
-      startsAt: new Date(Number(row.startsAt)).toISOString(),
-      endsAt: new Date(Number(row.endsAt)).toISOString(),
-    },
+    booking: bookingResponse(row),
   };
 }
 

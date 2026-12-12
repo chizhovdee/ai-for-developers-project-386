@@ -4,7 +4,7 @@ import Fastify from 'fastify';
 import { defaultDatabasePath, openStorage } from './storage.js';
 import { ApiFailure, validateCode, validateMeetingType } from './meeting-types.js';
 import { calculateAvailability } from './availability.js';
-import { confirmBooking, positiveId, readBooking } from './bookings.js';
+import { confirmBooking, listBookings, positiveId, readBooking } from './bookings.js';
 
 const typeColumns = 'id, code, name, description, durationMinutes';
 
@@ -51,6 +51,7 @@ export async function buildApp({
   });
 
   app.get('/api/health', async () => ({ status: 'ok' }));
+  app.get('/api/bookings', async () => listBookings(db, clock()));
   app.post<{ Body: unknown }>('/api/bookings', async (request, reply) => {
     const { status, result } = confirmBooking(db, request.body, clock);
     return reply.code(status).send(result);
@@ -111,7 +112,14 @@ export async function buildApp({
       cacheControl: false,
     });
 
-    for (const route of ['/book', '/book/:code', '/bookings/:id', '/owner', '/owner/types']) {
+    for (const route of [
+      '/book',
+      '/book/:code',
+      '/bookings/:id',
+      '/owner',
+      '/owner/types',
+      '/owner/meetings',
+    ]) {
       app.get(route, async (_request, reply) => reply.sendFile('index.html'));
     }
   }

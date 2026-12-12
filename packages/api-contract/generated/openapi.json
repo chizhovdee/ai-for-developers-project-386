@@ -7,6 +7,42 @@
   "tags": [],
   "paths": {
     "/api/bookings": {
+      "get": {
+        "operationId": "listBookings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingList"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "createBooking",
         "parameters": [],
@@ -549,6 +585,26 @@
             "$ref": "#/components/schemas/Slot"
           }
         ]
+      },
+      "BookingList": {
+        "type": "object",
+        "required": [
+          "serverNow",
+          "items"
+        ],
+        "properties": {
+          "serverNow": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "description": "Ordered by start, earliest first."
+          }
+        },
+        "description": "Snapshot of all confirmed bookings whose end is strictly after serverNow.\nIncludes ongoing meetings and deleted types, without a booking-window limit."
       },
       "BookingResult": {
         "type": "object",

@@ -6,7 +6,9 @@ import { startProduction } from '../helpers/production';
 import { createMeetingType } from '../../packages/api-client/src/generated';
 import { insertBooking } from '../helpers/bookings';
 
-test('владелец создаёт тип; гость бронирует и обновляет постоянную страницу', async ({ page }) => {
+test('владелец создаёт тип; гость бронирует; постоянная страница и список владельца показывают запись', async ({
+  page,
+}) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'calendar-browser-'));
   const server = await startProduction(
     path.join(directory, 'calendar.sqlite'),
@@ -58,6 +60,16 @@ test('владелец создаёт тип; гость бронирует и �
     await expect(page.getByText('Вопросы о проекте', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Все типы встреч' }).click();
     await expect(page.getByRole('link', { name: 'Подробнее' })).toBeVisible();
+    await page.goto(`${server.address}/owner/meetings`);
+    await expect(
+      page.getByRole('heading', { name: 'Предстоящие и текущие встречи' }),
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Знакомство', exact: true })).toBeVisible();
+    await expect(page.getByText('Вымышленный гость', { exact: true })).toBeVisible();
+    await expect(page.getByText('guest@example.test', { exact: true })).toBeVisible();
+    await expect(page.getByText('Вопросы о проекте', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('guest@example.test', { exact: true })).toBeVisible();
   } finally {
     await server.stop();
     await rm(directory, { recursive: true, force: true });

@@ -37,6 +37,18 @@ export type Booking = Slot & {
     status: 'confirmed' | 'cancelled';
 };
 
+/**
+ * Snapshot of all confirmed bookings whose end is strictly after serverNow.
+ * Includes ongoing meetings and deleted types, without a booking-window limit.
+ */
+export type BookingList = {
+    serverNow: string;
+    /**
+     * Ordered by start, earliest first.
+     */
+    items: Array<Booking>;
+};
+
 export type BookingResult = {
     serverNow: string;
     booking: Booking;
@@ -100,6 +112,35 @@ export type Slot = {
     startsAt: string;
     endsAt: string;
 };
+
+export type ListBookingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/bookings';
+};
+
+export type ListBookingsErrors = {
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type ListBookingsError = ListBookingsErrors[keyof ListBookingsErrors];
+
+export type ListBookingsResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: BookingList;
+};
+
+export type ListBookingsResponse = ListBookingsResponses[keyof ListBookingsResponses];
 
 export type CreateBookingData = {
     body: CreateBooking;

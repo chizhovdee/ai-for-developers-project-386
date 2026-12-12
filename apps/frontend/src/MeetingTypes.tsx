@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { BookingFlow } from './Booking';
+import { OwnerNavigation } from './OwnerNavigation';
 import {
   createMeetingType,
   getMeetingTypeByCode,
@@ -163,6 +164,7 @@ export function MeetingTypes({ owner = false }: { owner?: boolean }) {
 
   return (
     <main className="types-page">
+      {owner && <OwnerNavigation />}
       <p className="eyebrow">{owner ? 'Владелец календаря' : 'Для гостей'}</p>
       <h1>Типы встреч</h1>
       {owner && (
