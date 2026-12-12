@@ -29,7 +29,9 @@ test('владелец создаёт тип; гость открывает пу
     await expect(page.getByText('30 мин')).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Знакомство', exact: true })).toBeVisible();
-    await expect(page.getByText('Выбор времени и бронирование пока недоступны')).toBeVisible();
+    await expect(
+      page.getByText('Время не удерживается. Подтверждение записи пока недоступно.'),
+    ).toBeVisible();
     await page.getByRole('link', { name: 'Все типы встреч' }).click();
     await expect(page.getByRole('link', { name: 'Подробнее' })).toBeVisible();
   } finally {

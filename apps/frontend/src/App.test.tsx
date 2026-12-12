@@ -45,7 +45,9 @@ test('гость видит объяснение записи и переход 
   expect(screen.getByRole('link', { name: 'Посмотреть типы встреч' }).getAttribute('href')).toBe(
     '/book',
   );
-  expect(screen.getByText('Запись пока недоступна')).toBeDefined();
+  expect(
+    screen.getByText('Календарь доступен; подтверждение записи пока недоступно'),
+  ).toBeDefined();
   expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     'Выберите тип встречи',
     'Выберите свободное время',

@@ -3,8 +3,15 @@ import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { defaultDatabasePath, openStorage } from './storage.js';
 import { ApiFailure, validateCode, validateMeetingType } from './meeting-types.js';
+import { calculateAvailability } from './availability.js';
 
-export async function buildApp({ serveFrontend = false, databasePath = defaultDatabasePath } = {}) {
+const typeColumns = 'id, code, name, description, durationMinutes';
+
+export async function buildApp({
+  serveFrontend = false,
+  databasePath = defaultDatabasePath,
+  clock = () => new Date(),
+} = {}) {
   const app = Fastify({ logger: true });
   const db = openStorage(databasePath);
   app.addHook('onClose', async () => db.close());
@@ -43,8 +50,25 @@ export async function buildApp({ serveFrontend = false, databasePath = defaultDa
   });
 
   app.get('/api/health', async () => ({ status: 'ok' }));
+  app.get<{ Params: { id: string } }>('/api/meeting-types/:id/availability', async (request) => {
+    const id = Number(request.params.id);
+    if (!/^[1-9]\d*$/.test(request.params.id) || !Number.isSafeInteger(id)) {
+      throw new ApiFailure(400, 'VALIDATION_ERROR', 'Некорректный id типа встречи');
+    }
+    const type = db.prepare('SELECT * FROM meeting_types WHERE id = ?').get(id);
+    if (!type) throw new ApiFailure(404, 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
+    if (type.deleted)
+      throw new ApiFailure(404, 'MEETING_TYPE_UNAVAILABLE', 'Тип встречи недоступен');
+    const now = clock();
+    const occupied = db
+      .prepare("SELECT startsAt, endsAt FROM bookings WHERE status = 'confirmed' AND endsAt > ?")
+      .all(now.getTime()) as { startsAt: number; endsAt: number }[];
+    return calculateAvailability(Number(type.durationMinutes), now, occupied);
+  });
   app.get('/api/meeting-types', async () => ({
-    items: db.prepare('SELECT * FROM meeting_types ORDER BY id').all(),
+    items: db
+      .prepare(`SELECT ${typeColumns} FROM meeting_types WHERE deleted = 0 ORDER BY id`)
+      .all(),
   }));
   app.post<{ Body: unknown }>('/api/meeting-types', async (request, reply) => {
     const { code, name, description, durationMinutes } = validateMeetingType(request.body);
@@ -55,13 +79,22 @@ export async function buildApp({ serveFrontend = false, databasePath = defaultDa
       .run(code, name, description, durationMinutes);
     return reply
       .code(201)
-      .send(db.prepare('SELECT * FROM meeting_types WHERE id = ?').get(result.lastInsertRowid));
+      .send(
+        db
+          .prepare(`SELECT ${typeColumns} FROM meeting_types WHERE id = ?`)
+          .get(result.lastInsertRowid),
+      );
   });
   app.get<{ Params: { code: string } }>('/api/meeting-types/by-code/:code', async (request) => {
     const code = validateCode(request.params.code);
-    const type = db.prepare('SELECT * FROM meeting_types WHERE code = ?').get(code);
+    const type = db
+      .prepare(`SELECT ${typeColumns}, deleted FROM meeting_types WHERE code = ?`)
+      .get(code);
     if (!type) throw new ApiFailure(404, 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
-    return type;
+    if (type.deleted)
+      throw new ApiFailure(404, 'MEETING_TYPE_UNAVAILABLE', 'Тип встречи недоступен');
+    const { deleted: _deleted, ...available } = type;
+    return available;
   });
 
   if (serveFrontend) {

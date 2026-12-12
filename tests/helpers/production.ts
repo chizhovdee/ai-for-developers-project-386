@@ -61,18 +61,22 @@ async function stopServer(child: ChildProcessWithoutNullStreams) {
   });
 }
 
-export async function startProduction(databasePath: string) {
-  const child = spawn(process.execPath, ['apps/backend/dist/server.js'], {
-    cwd: projectRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: 'production',
-      HOST: '127.0.0.1',
-      PORT: '0',
-      DATABASE_PATH: databasePath,
+export async function startProduction(databasePath: string, now?: string) {
+  const child = spawn(
+    process.execPath,
+    now ? ['tests/helpers/clock-server.mjs', now] : ['apps/backend/dist/server.js'],
+    {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        DATABASE_PATH: databasePath,
+      },
+      stdio: 'pipe',
     },
-    stdio: 'pipe',
-  });
+  );
   child.stdin.end();
   try {
     return { address: await waitForServer(child), stop: () => stopServer(child) };

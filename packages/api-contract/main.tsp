@@ -85,3 +85,22 @@ op createMeetingType(@body body: CreateMeetingType): {
 /** Read an available type by its public code. */
 @get @route("/api/meeting-types/by-code/{code}")
 op getMeetingTypeByCode(@path code: string): MeetingType | ValidationError | NotFoundError | StorageError | InternalError;
+
+/** Unambiguous UTC instants, with milliseconds and a Z suffix. */
+model Slot {
+  startsAt: string;
+  endsAt: string;
+}
+
+model Availability {
+  serverNow: string;
+  ownerTimeZone: "Europe/Moscow";
+  /** Inclusive YYYY-MM-DD dates in the owner's zone. */
+  windowStartDate: string;
+  windowEndDate: string;
+  /** Chronologically ordered; no slot is held by reading availability. */
+  slots: Slot[];
+}
+
+@get @route("/api/meeting-types/{id}/availability")
+op getAvailability(@path @minValue(1) id: safeint): Availability | ValidationError | NotFoundError | StorageError | InternalError;

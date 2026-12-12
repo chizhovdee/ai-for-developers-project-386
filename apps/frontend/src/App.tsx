@@ -15,7 +15,7 @@ function LandingPage() {
           Посмотреть типы встреч <span aria-hidden="true">→</span>
         </Link>
         <p className="notice" id="booking-notice">
-          Запись пока недоступна
+          Календарь доступен; подтверждение записи пока недоступно
         </p>
       </section>
 

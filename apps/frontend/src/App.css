@@ -90,6 +90,68 @@ button:disabled {
   opacity: 0.6;
 }
 
+.availability {
+  max-width: 700px;
+  margin-block: 28px;
+  padding: clamp(12px, 3vw, 24px);
+  border-radius: 20px;
+  background: #ffffffeb;
+  overflow-wrap: anywhere;
+}
+.calendar-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.calendar-navigation h3 {
+  text-align: center;
+}
+.availability button {
+  min-height: 36px;
+  border: 1px solid #8591a2;
+  border-radius: 8px;
+  background: #fff;
+  color: #172033;
+}
+.availability button[aria-pressed='true'] {
+  background: #9a3412;
+  border-color: #9a3412;
+  color: #fff;
+}
+.availability button:disabled {
+  cursor: not-allowed;
+  background: #e7ebef;
+}
+.calendar-month {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 3px 6px;
+}
+.calendar-month th {
+  font-size: 13px;
+}
+.calendar-month td {
+  text-align: center;
+  padding: 0;
+}
+.calendar-month button {
+  width: 100%;
+  padding: 2px;
+}
+.slot-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 8px;
+}
+.slot-list button {
+  padding: 10px;
+  font-size: 14px;
+}
+
 .app-shell {
   width: min(1120px, 100%);
   min-height: 100svh;

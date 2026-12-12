@@ -10,6 +10,20 @@ export type ApiError = {
     fieldErrors?: Array<FieldError>;
 };
 
+export type Availability = {
+    serverNow: string;
+    ownerTimeZone: 'Europe/Moscow';
+    /**
+     * Inclusive YYYY-MM-DD dates in the owner's zone.
+     */
+    windowStartDate: string;
+    windowEndDate: string;
+    /**
+     * Chronologically ordered; no slot is held by reading availability.
+     */
+    slots: Array<Slot>;
+};
+
 /**
  * Text is trimmed before validation; case is never changed.
  */
@@ -44,6 +58,14 @@ export type MeetingType = CreateMeetingType & {
 
 export type MeetingTypeList = {
     items: Array<MeetingType>;
+};
+
+/**
+ * Unambiguous UTC instants, with milliseconds and a Z suffix.
+ */
+export type Slot = {
+    startsAt: string;
+    endsAt: string;
 };
 
 export type GetHealthData = {
@@ -166,3 +188,42 @@ export type GetMeetingTypeByCodeResponses = {
 };
 
 export type GetMeetingTypeByCodeResponse = GetMeetingTypeByCodeResponses[keyof GetMeetingTypeByCodeResponses];
+
+export type GetAvailabilityData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/meeting-types/{id}/availability';
+};
+
+export type GetAvailabilityErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type GetAvailabilityError = GetAvailabilityErrors[keyof GetAvailabilityErrors];
+
+export type GetAvailabilityResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: Availability;
+};
+
+export type GetAvailabilityResponse = GetAvailabilityResponses[keyof GetAvailabilityResponses];
