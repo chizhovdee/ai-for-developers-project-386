@@ -5,6 +5,9 @@ import path from 'node:path';
 import { startProduction } from '../helpers/production';
 import { createBooking, createMeetingType } from '../../packages/api-client/src/generated';
 
+// Slot labels below use Moscow time, independently of the runner's device zone.
+test.use({ timezoneId: 'Europe/Moscow' });
+
 test('guest opens a saved link, safely retries a lost cancellation response, reloads and frees the time', async ({
   page,
   context,
@@ -37,6 +40,7 @@ test('guest opens a saved link, safely retries a lost cancellation response, rel
     await owner.goto(`${server.address}/owner/meetings`);
     await expect(owner.getByRole('heading', { name, exact: true })).toBeVisible();
     await page.goto(`${server.address}/book/guest-cancel`);
+    await expect(page.getByText('Часовой пояс: Europe/Moscow', { exact: true })).toBeVisible();
     const freedSlot = page.getByRole('button', {
       name: /28 декабря 2026.*09:00.*28 декабря 2026.*09:30/,
     });
