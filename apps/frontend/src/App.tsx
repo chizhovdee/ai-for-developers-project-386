@@ -1,3 +1,4 @@
+import { createRootRoute, createRoute, Link, Outlet } from '@tanstack/react-router';
 import './App.css';
 
 function LandingPage() {
@@ -7,9 +8,9 @@ function LandingPage() {
         <p className="eyebrow">Без регистрации и лишних шагов</p>
         <h1 id="page-title">Запись на звонок</h1>
         <p className="description">Выберите тип встречи и удобное свободное время для звонка.</p>
-        <a className="primary-link" href="/book" aria-describedby="booking-notice">
+        <Link className="primary-link" to="/book" aria-describedby="booking-notice">
           Записаться на звонок <span aria-hidden="true">→</span>
-        </a>
+        </Link>
         <p className="notice" id="booking-notice">
           Запись пока недоступна
         </p>
@@ -36,18 +37,18 @@ function BookingPlaceholder() {
       <p className="description">
         Мы готовим страницу записи. Пока выбрать время и забронировать звонок нельзя.
       </p>
-      <a className="primary-link" href="/">
+      <Link className="primary-link" to="/">
         <span aria-hidden="true">←</span> На главную
-      </a>
+      </Link>
     </main>
   );
 }
 
-export function App() {
+function App() {
   return (
     <div className="app-shell">
       <header className="site-header">
-        <a className="brand" href="/">
+        <Link className="brand" to="/">
           <svg
             className="brand-icon"
             viewBox="0 0 24 24"
@@ -62,9 +63,23 @@ export function App() {
             <path d="M7 3v4M17 3v4M3 11h18M8 16h3" />
           </svg>
           <span>Запись на звонок</span>
-        </a>
+        </Link>
       </header>
-      {window.location.pathname === '/book' ? <BookingPlaceholder /> : <LandingPage />}
+      <Outlet />
     </div>
   );
 }
+
+const rootRoute = createRootRoute({ component: App });
+const landingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  component: LandingPage,
+});
+const bookingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/book',
+  component: BookingPlaceholder,
+});
+
+export const routeTree = rootRoute.addChildren([landingRoute, bookingRoute]);
