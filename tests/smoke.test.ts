@@ -7,6 +7,7 @@ import {
   createMeetingType,
   deleteMeetingType,
   createBooking,
+  cancelBooking,
   getBooking,
   getHealth,
   getMeetingTypeByCode,
@@ -187,6 +188,260 @@ async function bookingFixture() {
   };
   return { ...fixtureData, first, second, body };
 }
+
+test('cancellation commits a persistent logical state and confirmation replay never restores it', async () => {
+  const { first, second, body, start } = await bookingFixture();
+  const created = await createBooking({ baseUrl: first.address, body, throwOnError: true });
+  const cancelled = await fetch(`${first.address}/api/bookings/1/cancel`, { method: 'POST' });
+  expect(cancelled.status).toBe(200);
+  const expected = {
+    ...created.data,
+    booking: { ...created.data.booking, status: 'cancelled' },
+  };
+  expect(await cancelled.json()).toEqual(expected);
+  expect((await listBookings({ baseUrl: second.address, throwOnError: true })).data.items).toEqual(
+    [],
+  );
+  const availability = await getAvailability({
+    baseUrl: second.address,
+    path: { id: 2 },
+    throwOnError: true,
+  });
+  expect(availability.data.slots).toContainEqual({
+    startsAt: body.startsAt,
+    endsAt: '2026-12-28T08:00:00.000Z',
+  });
+  await first.stop();
+  await second.stop();
+  const { address: baseUrl } = await start('2027-06-01T10:00:00.000Z');
+  const afterRestart = { ...expected, serverNow: '2027-06-01T10:00:00.000Z' };
+  expect((await getBooking({ baseUrl, path: { id: 1 }, throwOnError: true })).data).toEqual(
+    afterRestart,
+  );
+  const repeated = await fetch(`${baseUrl}/api/bookings/1/cancel`, { method: 'POST' });
+  expect(repeated.status).toBe(200);
+  expect(await repeated.json()).toEqual(afterRestart);
+  const replay = await createBooking({ baseUrl, body, throwOnError: true });
+  expect(replay.response.status).toBe(200);
+  expect(replay.data).toEqual(afterRestart);
+});
+
+test('cancellation uses the exact server deadline, accepts ongoing/deleted meetings and validates ids', async () => {
+  const { first, body, start } = await bookingFixture();
+  for (const id of ['0', '-1', '1.1', 'abc', '01', '9007199254740992']) {
+    const response = await fetch(`${first.address}/api/bookings/${id}/cancel`, { method: 'POST' });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+  }
+  const missing = await cancelBooking({ baseUrl: first.address, path: { id: 999 } });
+  expect(missing.response?.status).toBe(404);
+  expect(missing.error?.code).toBe('BOOKING_NOT_FOUND');
+  await createBooking({ baseUrl: first.address, body, throwOnError: true });
+  await createBooking({
+    baseUrl: first.address,
+    body: { ...body, startsAt: '2026-12-28T08:00:00.000Z', requestId: randomUUID() },
+    throwOnError: true,
+  });
+  await deleteMeetingType({ baseUrl: first.address, path: { id: 1 }, throwOnError: true });
+  const { address: baseUrl } = await start('2026-12-28T07:29:59.999Z');
+  const current = await cancelBooking({ baseUrl, path: { id: 1 }, throwOnError: true });
+  expect(current.response.status).toBe(200);
+  expect(current.data).toMatchObject({
+    serverNow: '2026-12-28T07:29:59.999Z',
+    booking: { status: 'cancelled', meetingTypeDeleted: true },
+  });
+  for (const now of ['2026-12-28T08:30:00.000Z', '2026-12-28T08:30:00.001Z']) {
+    const later = await start(now);
+    const ended = await cancelBooking({ baseUrl: later.address, path: { id: 2 } });
+    expect(ended.response?.status).toBe(409);
+    expect(ended.error).toEqual({ code: 'BOOKING_ALREADY_ENDED', message: 'Время встречи прошло' });
+    const read = await getBooking({
+      baseUrl: later.address,
+      path: { id: 2 },
+      throwOnError: true,
+    });
+    expect(read.data.booking.status).toBe('confirmed');
+    const repeat = await cancelBooking({
+      baseUrl: later.address,
+      path: { id: 1 },
+      throwOnError: true,
+    });
+    expect(repeat.data).toEqual({ ...current.data, serverNow: now });
+  }
+});
+
+test('cancelling an ongoing long meeting frees only admissible future starts around other bookings', async () => {
+  const { first, body, start } = await bookingFixture();
+  const long = await createBooking({
+    baseUrl: first.address,
+    body: { ...body, meetingTypeId: 2 },
+    throwOnError: true,
+  });
+  await createBooking({
+    baseUrl: first.address,
+    body: { ...body, startsAt: '2026-12-28T08:00:00.000Z', requestId: randomUUID() },
+    throwOnError: true,
+  });
+  const { address: baseUrl } = await start('2026-12-28T07:15:00.000Z');
+  const before = await getAvailability({ baseUrl, path: { id: 1 }, throwOnError: true });
+  expect(before.data.slots[0]?.startsAt).toBe('2026-12-28T08:30:00.000Z');
+  await cancelBooking({ baseUrl, path: { id: long.data.booking.id }, throwOnError: true });
+  const after = await getAvailability({ baseUrl, path: { id: 1 }, throwOnError: true });
+  expect(after.data.slots.slice(0, 4)).toEqual([
+    { startsAt: '2026-12-28T07:20:00.000Z', endsAt: '2026-12-28T07:50:00.000Z' },
+    { startsAt: '2026-12-28T07:25:00.000Z', endsAt: '2026-12-28T07:55:00.000Z' },
+    { startsAt: '2026-12-28T07:30:00.000Z', endsAt: '2026-12-28T08:00:00.000Z' },
+    { startsAt: '2026-12-28T08:30:00.000Z', endsAt: '2026-12-28T09:00:00.000Z' },
+  ]);
+  for (const [startsAt, code] of [
+    ['2026-12-28T07:15:00.000Z', 'SLOT_IN_PAST'],
+    ['2026-12-28T07:21:00.000Z', 'SLOT_OFF_GRID'],
+    ['2026-12-28T07:35:00.000Z', 'SLOT_CONFLICT'],
+    ['2026-12-28T14:35:00.000Z', 'SLOT_OUTSIDE_WORKING_HOURS'],
+    ['2027-01-11T07:20:00.000Z', 'SLOT_OUTSIDE_WINDOW'],
+  ] as const) {
+    const invalid = await createBooking({
+      baseUrl,
+      body: { ...body, startsAt, requestId: randomUUID() },
+    });
+    expect(invalid.error?.code).toBe(code);
+  }
+  const replacement = await createBooking({
+    baseUrl,
+    body: { ...body, startsAt: '2026-12-28T07:20:00.000Z', requestId: randomUUID() },
+    throwOnError: true,
+  });
+  expect(replacement.response.status).toBe(201);
+  const original = await getBooking({ baseUrl, path: { id: 1 }, throwOnError: true });
+  expect(original.data.booking).toEqual({ ...long.data.booking, status: 'cancelled' });
+});
+
+test('cancellation failures never release occupancy before commit and the same connection recovers', async () => {
+  const { first, second, body, databasePath } = await bookingFixture();
+  const original = await createBooking({ baseUrl: first.address, body, throwOnError: true });
+  const db = new DatabaseSync(databasePath, { timeout: 250 });
+  try {
+    for (const lock of ['writer', 'reader']) {
+      db.exec(lock === 'writer' ? 'BEGIN IMMEDIATE' : 'BEGIN');
+      db.prepare('SELECT * FROM bookings').all();
+      const failed = await cancelBooking({ baseUrl: first.address, path: { id: 1 } });
+      expect(failed.response?.status).toBe(503);
+      expect(failed.error).toEqual({
+        code: 'STORAGE_BUSY',
+        message: 'Хранилище занято. Повторите запрос',
+      });
+      db.exec('ROLLBACK');
+      expect(
+        (await getBooking({ baseUrl: second.address, path: { id: 1 }, throwOnError: true })).data,
+      ).toEqual(original.data);
+      const conflict = await createBooking({
+        baseUrl: second.address,
+        body: { ...body, requestId: randomUUID() },
+      });
+      expect(conflict.error?.code).toBe('SLOT_CONFLICT');
+    }
+    db.exec(
+      "CREATE TRIGGER test_cancel_failure BEFORE UPDATE OF status ON bookings BEGIN SELECT RAISE(ABORT, 'private cancellation diagnostic'); END",
+    );
+    const failure = await cancelBooking({ baseUrl: first.address, path: { id: 1 } });
+    expect(failure.response?.status).toBe(500);
+    expect(failure.error).toEqual({
+      code: 'INTERNAL_ERROR',
+      message: 'Не удалось выполнить запрос',
+    });
+    db.exec('DROP TRIGGER test_cancel_failure');
+    const retry = await cancelBooking({
+      baseUrl: first.address,
+      path: { id: 1 },
+      throwOnError: true,
+    });
+    expect(retry.data.booking.status).toBe('cancelled');
+  } finally {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    db.close();
+  }
+});
+
+test('cancellation reads time after acquiring the writer, not before waiting', async () => {
+  const { first, body, start, databasePath } = await bookingFixture();
+  await createBooking({ baseUrl: first.address, body, throwOnError: true });
+  const clockPath = path.join(path.dirname(databasePath), 'cancel-clock.txt');
+  await writeFile(clockPath, '2026-12-28T07:29:59.999Z');
+  const server = await start(`@${clockPath}`);
+  const db = new DatabaseSync(databasePath, { timeout: 250 });
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    const pending = cancelBooking({ baseUrl: server.address, path: { id: 1 } });
+    await new Promise((resolve) => setTimeout(resolve, 75));
+    await writeFile(clockPath, '2026-12-28T07:30:00.000Z');
+    db.exec('ROLLBACK');
+    const response = await pending;
+    expect(response.response?.status).toBe(409);
+    expect(response.error?.code).toBe('BOOKING_ALREADY_ENDED');
+    expect(
+      (await getBooking({ baseUrl: server.address, path: { id: 1 }, throwOnError: true })).data
+        .booking.status,
+    ).toBe('confirmed');
+  } finally {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    db.close();
+  }
+});
+
+test('two processes serialize concurrent cancellation and replacement without restoring the original', async () => {
+  const { first, second, body, databasePath } = await bookingFixture();
+  for (let round = 0; round < 4; round++) {
+    const startsAt = `2026-12-29T${String(6 + round * 2).padStart(2, '0')}:00:00.000Z`;
+    const input = { ...body, meetingTypeId: 2, startsAt, requestId: randomUUID() };
+    const original = await createBooking({
+      baseUrl: first.address,
+      body: input,
+      throwOnError: true,
+    });
+    const path = { id: original.data.booking.id };
+    const replacementBody = { ...body, startsAt, requestId: randomUUID() };
+    const [cancelled, repeated, replacement] = await Promise.all([
+      cancelBooking({ baseUrl: first.address, path }),
+      cancelBooking({ baseUrl: second.address, path }),
+      createBooking({ baseUrl: second.address, body: replacementBody }),
+    ]);
+    expect(cancelled.response?.status).toBe(200);
+    expect(repeated.response?.status).toBe(200);
+    expect(cancelled.data).toEqual(repeated.data);
+    expect([201, 409]).toContain(replacement.response?.status);
+    expect(replacement.error?.code).toBe(
+      replacement.response?.status === 409 ? 'SLOT_CONFLICT' : undefined,
+    );
+    const retry = await createBooking({
+      baseUrl: first.address,
+      body: replacementBody,
+      throwOnError: true,
+    });
+    expect([200, 201]).toContain(retry.response.status);
+    const replay = await createBooking({
+      baseUrl: second.address,
+      body: input,
+      throwOnError: true,
+    });
+    expect(replay.data.booking).toEqual({ ...original.data.booking, status: 'cancelled' });
+  }
+  const db = new DatabaseSync(databasePath, { timeout: 250 });
+  try {
+    expect(db.prepare('SELECT count(*) AS count FROM bookings').get()?.count).toBe(8);
+    expect(
+      db.prepare("SELECT count(*) AS count FROM bookings WHERE status = 'cancelled'").get()?.count,
+    ).toBe(4);
+    expect(
+      db
+        .prepare(`SELECT count(*) AS count FROM bookings a JOIN bookings b
+        ON a.id < b.id AND a.status = 'confirmed' AND b.status = 'confirmed'
+        AND a.startsAt < b.endsAt AND a.endsAt > b.startsAt`)
+        .get()?.count,
+    ).toBe(0);
+  } finally {
+    db.close();
+  }
+});
 
 test('deleting a type preserves its booking, occupancy and reserved code across restart', async () => {
   const { first, second, body, start } = await bookingFixture();

@@ -543,6 +543,6 @@ for (const [serverNow, title, warning] of [
     await screen.findByRole('heading', { name: title });
     expect(Boolean(screen.queryByText(/остаётся в силе/))).toBe(warning);
     expect(screen.getByText('<b>Обычный текст</b>').querySelector('b')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Отмен/ })).toBeNull();
+    expect(Boolean(screen.queryByRole('button', { name: /Отмен/ }))).toBe(warning);
   });
 }

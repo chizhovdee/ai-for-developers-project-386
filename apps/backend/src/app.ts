@@ -9,7 +9,13 @@ import {
   validateMeetingType,
 } from './meeting-types.js';
 import { calculateAvailability } from './availability.js';
-import { confirmBooking, listBookings, positiveId, readBooking } from './bookings.js';
+import {
+  cancelBooking,
+  confirmBooking,
+  listBookings,
+  positiveId,
+  readBooking,
+} from './bookings.js';
 
 const typeColumns = 'id, code, name, description, durationMinutes';
 
@@ -63,6 +69,9 @@ export async function buildApp({
   });
   app.get<{ Params: { id: string } }>('/api/bookings/:id', async (request) =>
     readBooking(db, positiveId(request.params.id), clock()),
+  );
+  app.post<{ Params: { id: string } }>('/api/bookings/:id/cancel', async (request) =>
+    cancelBooking(db, positiveId(request.params.id), clock),
   );
   app.get<{ Params: { id: string } }>('/api/meeting-types/:id/availability', async (request) => {
     const id = Number(request.params.id);

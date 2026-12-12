@@ -163,3 +163,10 @@ op createBooking(@body body: CreateBooking): {
 
 @get @route("/api/bookings/{id}")
 op getBooking(@path @minValue(1) id: safeint): BookingResult | ValidationError | NotFoundError | StorageError | InternalError;
+
+/** Cancel before the scheduled end, including ongoing meetings.
+ * Already cancelled bookings return their current state even after the end.
+ * No request body is required.
+ */
+@post @route("/api/bookings/{id}/cancel")
+op cancelBooking(@path @minValue(1) id: safeint): BookingResult | ValidationError | NotFoundError | ConflictError | StorageError | InternalError;

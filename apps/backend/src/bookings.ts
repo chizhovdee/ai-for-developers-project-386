@@ -93,6 +93,28 @@ export function readBooking(db: DatabaseSync, id: number, now: Date) {
   };
 }
 
+// Cancellation and creation share the writer lock. Read the clock only after
+// acquiring it: a stale page (or time spent waiting) cannot extend the deadline.
+export function cancelBooking(db: DatabaseSync, id: number, clock: () => Date) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const now = clock();
+    const row = db.prepare('SELECT status, endsAt FROM bookings WHERE id = ?').get(id);
+    if (!row) throw new ApiFailure(404, 'BOOKING_NOT_FOUND', 'Бронирование не найдено');
+    if (row.status !== 'cancelled') {
+      if (Number(row.endsAt) <= now.getTime())
+        throw new ApiFailure(409, 'BOOKING_ALREADY_ENDED', 'Время встречи прошло');
+      db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(id);
+    }
+    const cancelled = readBooking(db, id, now);
+    db.exec('COMMIT');
+    return cancelled;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 // This synchronous boundary owns the whole short transaction; callers cannot
 // interleave operations or observe success before COMMIT.
 export function confirmBooking(db: DatabaseSync, body: unknown, clock: () => Date) {

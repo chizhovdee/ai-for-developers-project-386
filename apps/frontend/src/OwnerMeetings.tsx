@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react';
-import { listBookings, type BookingList } from '@calendar/api-client';
+import { useEffect, useRef, useState } from 'react';
+import { listBookings, type Booking, type BookingList } from '@calendar/api-client';
 import { intervalLabel } from './AvailabilityCalendar';
 import { OwnerNavigation } from './OwnerNavigation';
+import { CancelBooking } from './CancelBooking';
 
 export function OwnerMeetings() {
   const [snapshot, setSnapshot] = useState<BookingList>();
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [revision, setRevision] = useState(0);
+  const [cancelling, setCancelling] = useState<Booking>();
+  const [notice, setNotice] = useState<string>();
+  const cancelTrigger = useRef<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     let active = true;
     listBookings({ baseUrl: window.location.origin })
@@ -34,15 +39,18 @@ export function OwnerMeetings() {
     <main className="types-page booking-page">
       <OwnerNavigation />
       <p className="eyebrow">Владелец календаря</p>
-      <h1>Предстоящие и текущие встречи</h1>
+      <h1 tabIndex={-1} ref={heading}>
+        Предстоящие и текущие встречи
+      </h1>
       <p className="notice">
         Учебный проект без авторизации и защиты доступа. Используйте только вымышленные данные.
       </p>
       <p>Часовой пояс: Москва (Europe/Moscow)</p>
       <p>Это снимок списка. Для получения актуальных данных нажмите «Обновить».</p>
-      <button onClick={refresh} disabled={state === 'loading'}>
+      <button onClick={refresh} disabled={state === 'loading' || Boolean(cancelling)}>
         Обновить
       </button>
+      {notice && <output className="operation-status">{notice}</output>}
       {state === 'loading' && (
         <output>{snapshot ? 'Обновляем встречи…' : 'Загружаем встречи…'}</output>
       )}
@@ -75,9 +83,47 @@ export function OwnerMeetings() {
                 </>
               )}
             </dl>
+            <button
+              aria-label={`Отменить встречу ${meeting.meetingTypeName} — ${meeting.guestName}`}
+              disabled={state === 'loading'}
+              onClick={() => {
+                cancelTrigger.current = document.activeElement as HTMLElement;
+                setNotice(undefined);
+                setCancelling(meeting);
+              }}
+            >
+              Отменить встречу
+            </button>
           </article>
         ))}
       </div>
+      {cancelling && (
+        <CancelBooking
+          booking={cancelling}
+          timeZone="Europe/Moscow"
+          close={() => {
+            setCancelling(undefined);
+            cancelTrigger.current?.focus();
+          }}
+          resolved={(result) => {
+            setCancelling(undefined);
+            setNotice(
+              result.booking.status === 'cancelled' ? 'Встреча отменена' : 'Время встречи прошло',
+            );
+            // The committed result is authoritative even if reloading the other
+            // meetings fails; never show a known-cancelled row as still active.
+            setSnapshot(
+              (current) =>
+                current && {
+                  ...current,
+                  items: current.items.filter((item) => item.id !== result.booking.id),
+                },
+            );
+            heading.current?.focus();
+            refresh();
+          }}
+        />
+      )}
     </main>
   );
 }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { startProduction } from '../helpers/production';
 import { createBooking, createMeetingType } from '../../packages/api-client/src/generated';
 
-test('owner deletes a type, stale form is refused, existing booking and owner meeting survive', async ({
+test('owner deletes a type, stale form is refused, preserved booking is then cancelled by the owner', async ({
   page,
   context,
 }) => {
@@ -94,7 +94,31 @@ test('owner deletes a type, stale form is refused, existing booking and owner me
     await page.goto(`${server.address}/owner/meetings`);
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
     await expect(page.getByText('guest@example.test', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Отмен/ })).not.toBeVisible();
+    const cancel = page.getByRole('button', { name: /Отменить встречу/ });
+    await cancel.press('Enter');
+    const cancellation = page.getByRole('dialog', { name: 'Отменить встречу?' });
+    await expect(cancellation.getByRole('button', { name: 'Не отменять' })).toBeFocused();
+    await cancellation.getByRole('button', { name: 'Не отменять' }).press('Escape');
+    await expect(cancellation).not.toBeVisible();
+    await expect(cancel).toBeFocused();
+    await cancel.press('Enter');
+    await cancellation
+      .getByRole('button', { name: 'Отменить встречу', exact: true })
+      .press('Enter');
+    await expect(page.getByText('Встреча отменена', { exact: true })).toBeVisible();
+    await expect(page.getByText('Предстоящих встреч пока нет')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Предстоящие и текущие встречи' }),
+    ).toBeFocused();
+    await page.reload();
+    await expect(page.getByText('Предстоящих встреч пока нет')).toBeVisible();
+    await page.goto(`${server.address}/bookings/${original.booking.id}`);
+    await expect(page.getByRole('heading', { name: 'Встреча отменена' })).toBeVisible();
+    await expect(page.getByText(/Ваше бронирование остаётся в силе/)).not.toBeVisible();
+    await expect(page.getByRole('button', { name: /Отменить встречу/ })).not.toBeVisible();
+    await expect(page.getByText('guest@example.test', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Встреча отменена' })).toBeVisible();
   } finally {
     await stale.close();
     await server.stop();

@@ -98,7 +98,7 @@ for (const failure of ['http', 'network']) {
     expect(screen.getByText('Вымышленный гость')).toBeDefined();
     expect(screen.getByText('Guest@example.test')).toBeDefined();
     expect(screen.getByText('<b>Обычный текст</b>').querySelector('b')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Отменить/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Отменить/ })).toBeDefined();
 
     let respond!: (response: Response) => void;
     let reject!: (reason: Error) => void;

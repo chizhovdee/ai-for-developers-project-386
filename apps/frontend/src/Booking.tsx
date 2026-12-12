@@ -15,6 +15,7 @@ import {
   guestZone,
   intervalLabel,
 } from './AvailabilityCalendar';
+import { CancelBooking } from './CancelBooking';
 
 export function BookingFlow({ type }: { type: MeetingType }) {
   const navigate = useNavigate();
@@ -181,6 +182,16 @@ export function BookingPage({ id }: { id: string }) {
   const [result, setResult] = useState<BookingResult>();
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [revision, setRevision] = useState(0);
+  const [cancelling, setCancelling] = useState(false);
+  const cancelTrigger = useRef<HTMLButtonElement>(null);
+  const statusHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (
+      result?.booking.status === 'cancelled' ||
+      (result && result.booking.endsAt <= result.serverNow)
+    )
+      statusHeading.current?.focus();
+  }, [result]);
   const { timeZone, fallback } = guestZone(deviceTimeZone());
   useEffect(() => {
     let active = true;
@@ -225,7 +236,7 @@ export function BookingPage({ id }: { id: string }) {
       )}
       {state === 'ready' && booking && (
         <>
-          <h1>
+          <h1 tabIndex={-1} ref={statusHeading}>
             {booking.status === 'cancelled'
               ? 'Встреча отменена'
               : ended
@@ -259,7 +270,26 @@ export function BookingPage({ id }: { id: string }) {
                 </>
               )}
             </dl>
+            {booking.status === 'confirmed' && !ended && (
+              <button ref={cancelTrigger} onClick={() => setCancelling(true)}>
+                Отменить встречу
+              </button>
+            )}
           </article>
+          {cancelling && (
+            <CancelBooking
+              booking={booking}
+              timeZone={timeZone}
+              close={() => {
+                setCancelling(false);
+                cancelTrigger.current?.focus();
+              }}
+              resolved={(current) => {
+                setCancelling(false);
+                setResult(current);
+              }}
+            />
+          )}
           <p>
             Сохраните постоянную ссылку:{' '}
             <Link to="/bookings/$id" params={{ id: String(booking.id) }}>
