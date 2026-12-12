@@ -1,29 +1,51 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { writerTransaction } from './transaction.js';
+import { OperationFailure } from './failures.js';
+import * as types from './repositories/meeting-types.js';
 
-export class ApiFailure extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly fieldErrors?: { field: string; message: string }[],
-  ) {
-    super(message);
-  }
+export function listMeetingTypes(db: DatabaseSync) {
+  return { items: types.listActive(db) };
+}
+
+export function createMeetingType(db: DatabaseSync, body: unknown) {
+  return types.insert(db, validateMeetingType(body));
+}
+
+export function requireAvailableType(
+  type: types.StoredMeetingType | undefined,
+  purpose: 'read' | 'book',
+) {
+  if (!type)
+    throw new OperationFailure('not-found', 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
+  if (type.deleted)
+    throw new OperationFailure(
+      purpose === 'book' ? 'conflict' : 'not-found',
+      'MEETING_TYPE_UNAVAILABLE',
+      purpose === 'book' ? 'Тип встречи недоступен для новой записи' : 'Тип встречи недоступен',
+    );
+  return type;
+}
+
+export function readMeetingTypeByCode(db: DatabaseSync, code: string) {
+  const type = requireAvailableType(types.findByCode(db, validateCode(code)), 'read');
+  const { deleted: _deleted, ...available } = type;
+  return available;
 }
 
 // Serialize with confirmation's writer transaction. Success is reported only
 // after commit; a failed commit leaves neither deletion nor an open transaction.
 export function deleteMeetingType(db: DatabaseSync, id: number) {
   writerTransaction(db, () => {
-    if (!db.prepare('SELECT id FROM meeting_types WHERE id = ?').get(id))
-      throw new ApiFailure(404, 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
-    db.prepare('UPDATE meeting_types SET deleted = 1 WHERE id = ?').run(id);
+    if (!types.findById(db, id))
+      throw new OperationFailure('not-found', 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
+    types.markDeleted(db, id);
   });
 }
 
 function invalid(field: string, message: string): never {
-  throw new ApiFailure(400, 'VALIDATION_ERROR', 'Проверьте поля формы', [{ field, message }]);
+  throw new OperationFailure('invalid', 'VALIDATION_ERROR', 'Проверьте поля формы', [
+    { field, message },
+  ]);
 }
 
 export function validateCode(code: string) {

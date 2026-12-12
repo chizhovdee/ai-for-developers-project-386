@@ -1,4 +1,4 @@
-import { ApiFailure } from './meeting-types.js';
+import { OperationFailure } from './failures.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -27,10 +27,14 @@ function workingDay(day: number) {
 }
 
 // Listing and confirmation share the same admissibility rules; only
-// confirmation turns a refusal into an HTTP error.
+// confirmation turns a refusal into an operation failure.
 function slotFailure(start: number, durationMinutes: number, now: Date, firstDay: number) {
   if (start <= now.getTime())
-    return new ApiFailure(400, 'SLOT_IN_PAST', 'Начало встречи уже прошло. Выберите другое время');
+    return new OperationFailure(
+      'invalid',
+      'SLOT_IN_PAST',
+      'Начало встречи уже прошло. Выберите другое время',
+    );
   const ownerStart = new Date(start + MOSCOW_OFFSET);
   const day = Date.UTC(
     ownerStart.getUTCFullYear(),
@@ -38,17 +42,25 @@ function slotFailure(start: number, durationMinutes: number, now: Date, firstDay
     ownerStart.getUTCDate(),
   );
   if (day < firstDay || day >= firstDay + WINDOW_DAYS * DAY)
-    return new ApiFailure(
-      400,
+    return new OperationFailure(
+      'invalid',
       'SLOT_OUTSIDE_WINDOW',
       'Время вне актуального окна записи. Выберите другой слот',
     );
   const { isWorking, opening, closing } = workingDay(day);
   const end = start + durationMinutes * MINUTE;
   if (!isWorking || start < opening || end > closing)
-    return new ApiFailure(400, 'SLOT_OUTSIDE_WORKING_HOURS', 'Интервал вне рабочего времени');
+    return new OperationFailure(
+      'invalid',
+      'SLOT_OUTSIDE_WORKING_HOURS',
+      'Интервал вне рабочего времени',
+    );
   if ((start - opening) % SLOT_STEP !== 0)
-    return new ApiFailure(400, 'SLOT_OFF_GRID', 'Начало должно соответствовать шагу 5 минут');
+    return new OperationFailure(
+      'invalid',
+      'SLOT_OFF_GRID',
+      'Начало должно соответствовать шагу 5 минут',
+    );
   return undefined;
 }
 

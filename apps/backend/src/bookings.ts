@@ -1,10 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { ApiFailure } from './meeting-types.js';
+import { requireAvailableType } from './meeting-types.js';
+import { OperationFailure } from './failures.js';
 import { validateSlot } from './availability.js';
 import { writerTransaction } from './transaction.js';
+import * as bookings from './repositories/bookings.js';
+import * as types from './repositories/meeting-types.js';
 
 function invalid(field: string, message: string): never {
-  throw new ApiFailure(400, 'VALIDATION_ERROR', 'Проверьте поля формы', [{ field, message }]);
+  throw new OperationFailure('invalid', 'VALIDATION_ERROR', 'Проверьте поля формы', [
+    { field, message },
+  ]);
 }
 
 function normalizeBooking(body: unknown) {
@@ -51,46 +56,20 @@ function normalizeBooking(body: unknown) {
   };
 }
 
-export function positiveId(value: string) {
-  const id = Number(value);
-  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(id))
-    throw new ApiFailure(400, 'VALIDATION_ERROR', 'Некорректный id');
-  return id;
-}
-
-const bookingSelection = `
-    SELECT b.id, b.meetingTypeId, t.code AS meetingTypeCode, t.name AS meetingTypeName,
-      t.durationMinutes, t.deleted AS meetingTypeDeleted, b.startsAt, b.endsAt,
-      b.guestName, b.guestEmail, b.note, b.status
-    FROM bookings b JOIN meeting_types t ON t.id = b.meetingTypeId`;
-
-function bookingResponse(row: Record<string, unknown>) {
-  return {
-    ...row,
-    meetingTypeDeleted: Boolean(row.meetingTypeDeleted),
-    note: row.note || null,
-    startsAt: new Date(Number(row.startsAt)).toISOString(),
-    endsAt: new Date(Number(row.endsAt)).toISOString(),
-  };
-}
-
 export function listBookings(db: DatabaseSync, now: Date) {
   return {
     serverNow: now.toISOString(),
-    items: db
-      .prepare(`${bookingSelection}
-        WHERE b.status = 'confirmed' AND b.endsAt > ? ORDER BY b.startsAt, b.id`)
-      .all(now.getTime())
-      .map(bookingResponse),
+    items: bookings.listUpcoming(db, now),
   };
 }
 
 export function readBooking(db: DatabaseSync, id: number, now: Date) {
-  const row = db.prepare(`${bookingSelection} WHERE b.id = ?`).get(id);
-  if (!row) throw new ApiFailure(404, 'BOOKING_NOT_FOUND', 'Бронирование не найдено');
+  const booking = bookings.findById(db, id);
+  if (!booking)
+    throw new OperationFailure('not-found', 'BOOKING_NOT_FOUND', 'Бронирование не найдено');
   return {
     serverNow: now.toISOString(),
-    booking: bookingResponse(row),
+    booking,
   };
 }
 
@@ -99,12 +78,13 @@ export function readBooking(db: DatabaseSync, id: number, now: Date) {
 export function cancelBooking(db: DatabaseSync, id: number, clock: () => Date) {
   return writerTransaction(db, () => {
     const now = clock();
-    const row = db.prepare('SELECT status, endsAt FROM bookings WHERE id = ?').get(id);
-    if (!row) throw new ApiFailure(404, 'BOOKING_NOT_FOUND', 'Бронирование не найдено');
+    const row = bookings.cancellationState(db, id);
+    if (!row)
+      throw new OperationFailure('not-found', 'BOOKING_NOT_FOUND', 'Бронирование не найдено');
     if (row.status !== 'cancelled') {
-      if (Number(row.endsAt) <= now.getTime())
-        throw new ApiFailure(409, 'BOOKING_ALREADY_ENDED', 'Время встречи прошло');
-      db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(id);
+      if (row.endsAt <= now.getTime())
+        throw new OperationFailure('conflict', 'BOOKING_ALREADY_ENDED', 'Время встречи прошло');
+      bookings.markCancelled(db, id);
     }
     return readBooking(db, id, now);
   });
@@ -115,59 +95,37 @@ export function cancelBooking(db: DatabaseSync, id: number, clock: () => Date) {
 export function confirmBooking(db: DatabaseSync, body: unknown, clock: () => Date) {
   const input = normalizeBooking(body);
   function savedResult() {
-    const saved = db.prepare('SELECT * FROM bookings WHERE requestId = ?').get(input.requestId);
+    const saved = bookings.findAttempt(db, input.requestId);
     if (!saved) return undefined;
     for (const field of ['meetingTypeId', 'startsAt', 'guestName', 'guestEmail', 'note'] as const) {
-      if ((field === 'note' ? saved[field] || null : saved[field]) !== input[field])
-        throw new ApiFailure(
-          409,
+      if (saved[field] !== input[field])
+        throw new OperationFailure(
+          'conflict',
           'REQUEST_ID_REUSED',
           'Идентификатор подтверждения уже использован с другими данными',
         );
     }
-    return Number(saved.id);
+    return saved.id;
   }
   // Replays need no write lock and are not subject to today's schedule.
   const saved = savedResult();
-  if (saved) return { status: 200, result: readBooking(db, saved, clock()) };
+  if (saved) return { created: false, result: readBooking(db, saved, clock()) };
   return writerTransaction(db, () => {
     const raced = savedResult();
     const now = clock();
     if (raced) {
-      return { status: 200, result: readBooking(db, raced, now) };
+      return { created: false, result: readBooking(db, raced, now) };
     }
-    const type = db.prepare('SELECT * FROM meeting_types WHERE id = ?').get(input.meetingTypeId);
-    if (!type) throw new ApiFailure(404, 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
-    if (type.deleted)
-      throw new ApiFailure(
-        409,
-        'MEETING_TYPE_UNAVAILABLE',
-        'Тип встречи недоступен для новой записи',
+    const type = requireAvailableType(types.findById(db, input.meetingTypeId), 'book');
+    const endsAt = validateSlot(input.startsAt, type.durationMinutes, now);
+    if (bookings.overlaps(db, input.startsAt, endsAt))
+      throw new OperationFailure(
+        'conflict',
+        'SLOT_CONFLICT',
+        'Это время уже занято. Выберите другой слот',
       );
-    const endsAt = validateSlot(input.startsAt, Number(type.durationMinutes), now);
-    if (
-      db
-        .prepare(
-          "SELECT id FROM bookings WHERE status = 'confirmed' AND startsAt < ? AND endsAt > ? LIMIT 1",
-        )
-        .get(endsAt, input.startsAt)
-    )
-      throw new ApiFailure(409, 'SLOT_CONFLICT', 'Это время уже занято. Выберите другой слот');
-    const inserted = db
-      .prepare(`
-      INSERT INTO bookings (meetingTypeId, startsAt, endsAt, guestName, guestEmail, note, requestId, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed')
-    `)
-      .run(
-        input.meetingTypeId,
-        input.startsAt,
-        endsAt,
-        input.guestName,
-        input.guestEmail,
-        input.note ?? '',
-        input.requestId,
-      );
-    const result = readBooking(db, Number(inserted.lastInsertRowid), now);
-    return { status: 201, result };
+    const id = bookings.insert(db, input, endsAt);
+    const result = readBooking(db, id, now);
+    return { created: true, result };
   });
 }
