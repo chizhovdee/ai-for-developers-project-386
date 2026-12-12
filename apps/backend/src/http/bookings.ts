@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { cancelBooking, confirmBooking, listBookings, readBooking } from '../bookings.js';
+import { cancelBooking, confirmBooking, listBookings, readBooking } from '../services/bookings.js';
 import type { RouteContext } from './context.js';
 import { positiveId } from './parameters.js';
 

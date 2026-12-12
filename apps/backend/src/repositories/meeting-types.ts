@@ -1,54 +1,44 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { OperationFailure } from '../failures.js';
-import { isMeetingTypeCodeTaken } from './storage-errors.js';
+import type { MeetingType } from '../domain/meeting-types.js';
 
-export type MeetingType = {
-  id: number;
-  code: string;
-  name: string;
-  description: string;
-  durationMinutes: number;
-};
-export type StoredMeetingType = MeetingType & { deleted: number };
+type ActiveMeetingType = Omit<MeetingType, 'deleted'>;
+type MeetingTypeRow = ActiveMeetingType & { deleted: number };
 const columns = 'id, code, name, description, durationMinutes';
+
+function project(row: MeetingTypeRow | undefined): MeetingType | undefined {
+  return row ? { ...row, deleted: Boolean(row.deleted) } : undefined;
+}
 
 // Repositories use the caller's connection/transaction; they never acquire a lock.
 export function listActive(db: DatabaseSync) {
   return db
     .prepare(`SELECT ${columns} FROM meeting_types WHERE deleted = 0 ORDER BY id`)
-    .all() as MeetingType[];
+    .all() as ActiveMeetingType[];
 }
 
 export function findById(db: DatabaseSync, id: number) {
-  return db.prepare(`SELECT ${columns}, deleted FROM meeting_types WHERE id = ?`).get(id) as
-    | StoredMeetingType
+  const row = db.prepare(`SELECT ${columns}, deleted FROM meeting_types WHERE id = ?`).get(id) as
+    | MeetingTypeRow
     | undefined;
+  return project(row);
 }
 
 export function findByCode(db: DatabaseSync, code: string) {
-  return db.prepare(`SELECT ${columns}, deleted FROM meeting_types WHERE code = ?`).get(code) as
-    | StoredMeetingType
-    | undefined;
+  const row = db
+    .prepare(`SELECT ${columns}, deleted FROM meeting_types WHERE code = ?`)
+    .get(code) as MeetingTypeRow | undefined;
+  return project(row);
 }
 
-export function insert(db: DatabaseSync, input: Omit<MeetingType, 'id'>): MeetingType {
-  try {
-    const result = db
-      .prepare(
-        'INSERT INTO meeting_types (code, name, description, durationMinutes) VALUES (?, ?, ?, ?)',
-      )
-      .run(input.code, input.name, input.description, input.durationMinutes);
-    return db
-      .prepare(`SELECT ${columns} FROM meeting_types WHERE id = ?`)
-      .get(result.lastInsertRowid) as MeetingType;
-  } catch (error) {
-    if (isMeetingTypeCodeTaken(error)) {
-      throw new OperationFailure('conflict', 'MEETING_TYPE_CODE_TAKEN', 'Этот код уже занят', [
-        { field: 'code', message: 'Этот код уже занят' },
-      ]);
-    }
-    throw error;
-  }
+export function insert(db: DatabaseSync, input: Omit<ActiveMeetingType, 'id'>): ActiveMeetingType {
+  const result = db
+    .prepare(
+      'INSERT INTO meeting_types (code, name, description, durationMinutes) VALUES (?, ?, ?, ?)',
+    )
+    .run(input.code, input.name, input.description, input.durationMinutes);
+  return db
+    .prepare(`SELECT ${columns} FROM meeting_types WHERE id = ?`)
+    .get(result.lastInsertRowid) as ActiveMeetingType;
 }
 
 export function markDeleted(db: DatabaseSync, id: number) {

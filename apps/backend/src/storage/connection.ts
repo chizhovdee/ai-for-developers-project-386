@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 export const STORAGE_BUSY_TIMEOUT_MS = 250;
 export const defaultDatabasePath = path.resolve(
   import.meta.dirname,
-  '../../../data/calendar.sqlite',
+  '../../../../data/calendar.sqlite',
 );
 
 export function openStorage(databasePath: string) {
@@ -22,7 +22,7 @@ export function openStorage(databasePath: string) {
       [3, '003-booking-overlaps.sql'],
     ] as const) {
       if (!db.prepare('SELECT version FROM schema_migrations WHERE version = ?').get(version)) {
-        db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+        db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
         db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(version);
       }
     }

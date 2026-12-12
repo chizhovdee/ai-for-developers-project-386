@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { BookingInput } from '../domain/bookings.js';
 
 type BookingRow = {
   id: number;
@@ -13,15 +14,6 @@ type BookingRow = {
   guestEmail: string;
   note: string;
   status: 'confirmed' | 'cancelled';
-};
-
-export type BookingInput = {
-  meetingTypeId: number;
-  startsAt: number;
-  guestName: string;
-  guestEmail: string;
-  note: string | null;
-  requestId: string;
 };
 
 const selection = `

@@ -4,15 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
-import { openStorage } from '../apps/backend/src/storage';
+import { openStorage } from '../apps/backend/src/storage/connection';
 import {
   createMeetingType,
   deleteMeetingType,
   listMeetingTypes,
   readMeetingTypeByCode,
-} from '../apps/backend/src/meeting-types';
-import { cancelBooking, confirmBooking, listBookings } from '../apps/backend/src/bookings';
-import { getAvailability } from '../apps/backend/src/scheduling';
+} from '../apps/backend/src/services/meeting-types';
+import { cancelBooking, confirmBooking, listBookings } from '../apps/backend/src/services/bookings';
+import { getAvailability } from '../apps/backend/src/services/scheduling';
 
 test('operations preserve a normalized attempt through deletion and cancellation without releasing its code', () => {
   const db = openStorage(':memory:');

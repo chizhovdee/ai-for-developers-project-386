@@ -1,20 +1,15 @@
-import type { DatabaseSync } from 'node:sqlite';
-import { writerTransaction } from './transaction.js';
 import { OperationFailure } from './failures.js';
-import * as types from './repositories/meeting-types.js';
 
-export function listMeetingTypes(db: DatabaseSync) {
-  return { items: types.listActive(db) };
-}
+export type MeetingType = {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  durationMinutes: number;
+  deleted: boolean;
+};
 
-export function createMeetingType(db: DatabaseSync, body: unknown) {
-  return types.insert(db, validateMeetingType(body));
-}
-
-export function requireAvailableType(
-  type: types.StoredMeetingType | undefined,
-  purpose: 'read' | 'book',
-) {
+export function requireAvailableType(type: MeetingType | undefined, purpose: 'read' | 'book') {
   if (!type)
     throw new OperationFailure('not-found', 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
   if (type.deleted)
@@ -24,22 +19,6 @@ export function requireAvailableType(
       purpose === 'book' ? 'Тип встречи недоступен для новой записи' : 'Тип встречи недоступен',
     );
   return type;
-}
-
-export function readMeetingTypeByCode(db: DatabaseSync, code: string) {
-  const type = requireAvailableType(types.findByCode(db, validateCode(code)), 'read');
-  const { deleted: _deleted, ...available } = type;
-  return available;
-}
-
-// Serialize with confirmation's writer transaction. Success is reported only
-// after commit; a failed commit leaves neither deletion nor an open transaction.
-export function deleteMeetingType(db: DatabaseSync, id: number) {
-  writerTransaction(db, () => {
-    if (!types.findById(db, id))
-      throw new OperationFailure('not-found', 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
-    types.markDeleted(db, id);
-  });
 }
 
 function invalid(field: string, message: string): never {
