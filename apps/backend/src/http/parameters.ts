@@ -1,4 +1,4 @@
-import { OperationFailure } from '../failures.js';
+import { OperationFailure } from '../domain/failures.js';
 
 export function positiveId(value: string, message = 'Некорректный id') {
   const id = Number(value);

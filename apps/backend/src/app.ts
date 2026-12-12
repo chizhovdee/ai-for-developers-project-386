@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { defaultDatabasePath, openStorage } from './storage.js';
+import { defaultDatabasePath, openStorage } from './storage/connection.js';
 import { registerBookingRoutes } from './http/bookings.js';
 import { registerMeetingTypeRoutes } from './http/meeting-types.js';
 import { registerErrorHandler } from './http/errors.js';

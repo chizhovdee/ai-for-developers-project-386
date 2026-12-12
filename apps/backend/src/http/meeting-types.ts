@@ -4,8 +4,8 @@ import {
   deleteMeetingType,
   listMeetingTypes,
   readMeetingTypeByCode,
-} from '../meeting-types.js';
-import { getAvailability } from '../scheduling.js';
+} from '../services/meeting-types.js';
+import { getAvailability } from '../services/scheduling.js';
 import type { RouteContext } from './context.js';
 import { positiveId } from './parameters.js';
 

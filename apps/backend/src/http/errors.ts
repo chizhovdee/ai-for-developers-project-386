@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { OperationFailure } from '../failures.js';
-import { storageFailure } from '../repositories/storage-errors.js';
+import { OperationFailure } from '../domain/failures.js';
+import { storageFailure } from '../storage/errors.js';
 
 const operationStatus = { invalid: 400, 'not-found': 404, conflict: 409 } as const;
 
