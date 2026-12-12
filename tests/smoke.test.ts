@@ -1092,7 +1092,7 @@ test('real persisted bookings block all types, cancelled bookings do not, and de
   ).toHaveLength(1);
 });
 
-test('availability boundaries keep fourteen calendar dates, weekends and every duration on the same grid', async () => {
+test('availability boundaries keep fourteen calendar dates, weekends and every duration on the same confirmable grid', async () => {
   const { start } = await fixture();
   for (const [now, durationMinutes, firstDate, lastDate, firstStart, firstEnd] of [
     [
@@ -1188,6 +1188,29 @@ test('availability boundaries keep fourteen calendar dates, weekends and every d
     expect(data.slots.map((slot) => slot.startsAt)).toEqual(
       data.slots.map((slot) => slot.startsAt).sort(),
     );
+    // Both ends of the offered calendar must pass confirmation's independent
+    // HTTP boundary, including the 18:00 rollover and the last working date.
+    for (const slot of [data.slots[0], data.slots.at(-1)]) {
+      if (!slot) throw new Error('Expected available boundary slots');
+      const confirmed = await createBooking({
+        baseUrl,
+        body: {
+          meetingTypeId: type.id,
+          startsAt: slot.startsAt,
+          guestName: 'Гость',
+          guestEmail: 'guest@example.test',
+          requestId: randomUUID(),
+        },
+        throwOnError: true,
+      });
+      expect(confirmed.response.status).toBe(201);
+      expect(confirmed.data.booking).toMatchObject(slot);
+      await cancelBooking({
+        baseUrl,
+        path: { id: confirmed.data.booking.id },
+        throwOnError: true,
+      });
+    }
     await server.stop();
   }
 });

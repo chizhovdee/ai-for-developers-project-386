@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { ApiFailure } from './meeting-types.js';
 import { validateSlot } from './availability.js';
+import { writerTransaction } from './transaction.js';
 
 function invalid(field: string, message: string): never {
   throw new ApiFailure(400, 'VALIDATION_ERROR', 'Проверьте поля формы', [{ field, message }]);
@@ -96,8 +97,7 @@ export function readBooking(db: DatabaseSync, id: number, now: Date) {
 // Cancellation and creation share the writer lock. Read the clock only after
 // acquiring it: a stale page (or time spent waiting) cannot extend the deadline.
 export function cancelBooking(db: DatabaseSync, id: number, clock: () => Date) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return writerTransaction(db, () => {
     const now = clock();
     const row = db.prepare('SELECT status, endsAt FROM bookings WHERE id = ?').get(id);
     if (!row) throw new ApiFailure(404, 'BOOKING_NOT_FOUND', 'Бронирование не найдено');
@@ -106,13 +106,8 @@ export function cancelBooking(db: DatabaseSync, id: number, clock: () => Date) {
         throw new ApiFailure(409, 'BOOKING_ALREADY_ENDED', 'Время встречи прошло');
       db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(id);
     }
-    const cancelled = readBooking(db, id, now);
-    db.exec('COMMIT');
-    return cancelled;
-  } catch (error) {
-    if (db.isTransaction) db.exec('ROLLBACK');
-    throw error;
-  }
+    return readBooking(db, id, now);
+  });
 }
 
 // This synchronous boundary owns the whole short transaction; callers cannot
@@ -135,14 +130,11 @@ export function confirmBooking(db: DatabaseSync, body: unknown, clock: () => Dat
   // Replays need no write lock and are not subject to today's schedule.
   const saved = savedResult();
   if (saved) return { status: 200, result: readBooking(db, saved, clock()) };
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  return writerTransaction(db, () => {
     const raced = savedResult();
     const now = clock();
     if (raced) {
-      const result = readBooking(db, raced, now);
-      db.exec('COMMIT');
-      return { status: 200, result };
+      return { status: 200, result: readBooking(db, raced, now) };
     }
     const type = db.prepare('SELECT * FROM meeting_types WHERE id = ?').get(input.meetingTypeId);
     if (!type) throw new ApiFailure(404, 'MEETING_TYPE_NOT_FOUND', 'Тип встречи не найден');
@@ -176,10 +168,6 @@ export function confirmBooking(db: DatabaseSync, body: unknown, clock: () => Dat
         input.requestId,
       );
     const result = readBooking(db, Number(inserted.lastInsertRowid), now);
-    db.exec('COMMIT');
     return { status: 201, result };
-  } catch (error) {
-    if (db.isTransaction) db.exec('ROLLBACK');
-    throw error;
-  }
+  });
 }
