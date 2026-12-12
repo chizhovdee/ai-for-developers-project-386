@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { defaultDatabasePath, openStorage } from './storage.js';
 import { ApiFailure, validateCode, validateMeetingType } from './meeting-types.js';
 import { calculateAvailability } from './availability.js';
+import { confirmBooking, positiveId, readBooking } from './bookings.js';
 
 const typeColumns = 'id, code, name, description, durationMinutes';
 
@@ -23,8 +24,8 @@ export async function buildApp({
         ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
       });
     }
-    const details = error as { errcode?: number; statusCode?: number };
-    if (details.errcode === 2067) {
+    const details = error as { errcode?: number; statusCode?: number; message?: string };
+    if (details.errcode === 2067 && details.message?.includes('meeting_types.code')) {
       return reply.code(409).send({
         code: 'MEETING_TYPE_CODE_TAKEN',
         message: 'Этот код уже занят',
@@ -50,6 +51,13 @@ export async function buildApp({
   });
 
   app.get('/api/health', async () => ({ status: 'ok' }));
+  app.post<{ Body: unknown }>('/api/bookings', async (request, reply) => {
+    const { status, result } = confirmBooking(db, request.body, clock);
+    return reply.code(status).send(result);
+  });
+  app.get<{ Params: { id: string } }>('/api/bookings/:id', async (request) =>
+    readBooking(db, positiveId(request.params.id), clock()),
+  );
   app.get<{ Params: { id: string } }>('/api/meeting-types/:id/availability', async (request) => {
     const id = Number(request.params.id);
     if (!/^[1-9]\d*$/.test(request.params.id) || !Number.isSafeInteger(id)) {
@@ -103,7 +111,7 @@ export async function buildApp({
       cacheControl: false,
     });
 
-    for (const route of ['/book', '/book/:code', '/owner', '/owner/types']) {
+    for (const route of ['/book', '/book/:code', '/bookings/:id', '/owner', '/owner/types']) {
       app.get(route, async (_request, reply) => reply.sendFile('index.html'));
     }
   }

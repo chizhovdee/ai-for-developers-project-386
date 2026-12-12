@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, Link, Outlet } from '@tanstack/react-router';
 import './App.css';
 import { MeetingTypePage, MeetingTypes } from './MeetingTypes';
+import { BookingPage } from './Booking';
 
 function LandingPage() {
   return (
@@ -15,7 +16,7 @@ function LandingPage() {
           Посмотреть типы встреч <span aria-hidden="true">→</span>
         </Link>
         <p className="notice" id="booking-notice">
-          Календарь доступен; подтверждение записи пока недоступно
+          Выберите время и подтвердите запись без регистрации
         </p>
       </section>
 
@@ -100,6 +101,16 @@ const typeRoute = createRoute({
   path: '/book/$code',
   component: () => <MeetingTypePage code={typeRoute.useParams().code} />,
 });
+const permanentBookingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/bookings/$id',
+  component: () => (
+    <BookingPage
+      key={permanentBookingRoute.useParams().id}
+      id={permanentBookingRoute.useParams().id}
+    />
+  ),
+});
 
 export const routeTree = rootRoute.addChildren([
   landingRoute,
@@ -107,4 +118,5 @@ export const routeTree = rootRoute.addChildren([
   ownerRoute,
   ownerTypesRoute,
   typeRoute,
+  permanentBookingRoute,
 ]);

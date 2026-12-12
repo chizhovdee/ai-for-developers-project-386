@@ -24,6 +24,39 @@ export type Availability = {
     slots: Array<Slot>;
 };
 
+export type Booking = Slot & {
+    id: number;
+    meetingTypeId: number;
+    meetingTypeCode: string;
+    meetingTypeName: string;
+    durationMinutes: number;
+    meetingTypeDeleted: boolean;
+    guestName: string;
+    guestEmail: string;
+    note: string | null;
+    status: 'confirmed' | 'cancelled';
+};
+
+export type BookingResult = {
+    serverNow: string;
+    booking: Booking;
+};
+
+export type CreateBooking = {
+    meetingTypeId: number;
+    /**
+     * UTC instant with milliseconds and Z. End is determined by the server.
+     */
+    startsAt: string;
+    guestName: string;
+    guestEmail: string;
+    note?: string | null;
+    /**
+     * UUID v4 of this confirmation attempt.
+     */
+    requestId: string;
+};
+
 /**
  * Text is trimmed before validation; case is never changed.
  */
@@ -67,6 +100,90 @@ export type Slot = {
     startsAt: string;
     endsAt: string;
 };
+
+export type CreateBookingData = {
+    body: CreateBooking;
+    path?: never;
+    query?: never;
+    url: '/api/bookings';
+};
+
+export type CreateBookingErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ApiError;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type CreateBookingError = CreateBookingErrors[keyof CreateBookingErrors];
+
+export type CreateBookingResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: BookingResult;
+    /**
+     * The request has succeeded and a new resource has been created as a result.
+     */
+    201: BookingResult;
+};
+
+export type CreateBookingResponse = CreateBookingResponses[keyof CreateBookingResponses];
+
+export type GetBookingData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/bookings/{id}';
+};
+
+export type GetBookingErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ApiError;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ApiError;
+    /**
+     * Server error
+     */
+    500: ApiError;
+    /**
+     * Service unavailable.
+     */
+    503: ApiError;
+};
+
+export type GetBookingError = GetBookingErrors[keyof GetBookingErrors];
+
+export type GetBookingResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: BookingResult;
+};
+
+export type GetBookingResponse = GetBookingResponses[keyof GetBookingResponses];
 
 export type GetHealthData = {
     body?: never;

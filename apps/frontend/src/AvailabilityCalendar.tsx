@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAvailability, type Availability, type Slot } from '@calendar/api-client';
 
-function deviceTimeZone() {
+export function deviceTimeZone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
   } catch {
@@ -9,7 +9,7 @@ function deviceTimeZone() {
   }
 }
 
-function guestZone(timeZone: string | undefined) {
+export function guestZone(timeZone: string | undefined) {
   try {
     if (!timeZone) throw new Error('Missing device zone');
     new Intl.DateTimeFormat('ru', { timeZone }).format();
@@ -30,7 +30,7 @@ function localDate(instant: string, timeZone: string) {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-function intervalLabel(slot: Slot, timeZone: string) {
+export function intervalLabel(slot: Slot, timeZone: string) {
   const format = new Intl.DateTimeFormat('ru', {
     timeZone,
     year: 'numeric',
@@ -45,9 +45,11 @@ function intervalLabel(slot: Slot, timeZone: string) {
 function Calendar({
   availability,
   timeZone: deviceZone,
+  onSelect,
 }: {
   availability: Availability;
   timeZone: string | undefined;
+  onSelect?: (slot: Slot, timeZone: string) => void;
 }) {
   const { timeZone, fallback } = guestZone(deviceZone);
   const byDay = new Map<string, Slot[]>();
@@ -165,7 +167,10 @@ function Calendar({
               <button
                 key={slot.startsAt}
                 aria-pressed={selectedSlot?.startsAt === slot.startsAt}
-                onClick={() => setSelectedSlot(slot)}
+                onClick={() => {
+                  setSelectedSlot(slot);
+                  onSelect?.(slot, timeZone);
+                }}
               >
                 {intervalLabel(slot, timeZone)}
               </button>
@@ -174,7 +179,7 @@ function Calendar({
           {selectedSlot && <output>Выбрано: {intervalLabel(selectedSlot, timeZone)}</output>}
         </>
       )}
-      <p className="notice">Время не удерживается. Подтверждение записи пока недоступно.</p>
+      <p className="notice">Время не удерживается до подтверждения записи.</p>
     </section>
   );
 }
@@ -182,9 +187,11 @@ function Calendar({
 export function AvailabilityCalendar({
   meetingTypeId,
   timeZone = deviceTimeZone(),
+  onSelect,
 }: {
   meetingTypeId: number;
   timeZone?: string;
+  onSelect?: (slot: Slot, timeZone: string) => void;
 }) {
   const [availability, setAvailability] = useState<Availability>();
   const [state, setState] = useState<'loading' | 'ready' | 'error' | 'missing'>('loading');
@@ -228,6 +235,7 @@ export function AvailabilityCalendar({
           key={`${meetingTypeId}-${revision}-${timeZone}`}
           availability={availability}
           timeZone={timeZone}
+          onSelect={onSelect}
         />
       )}
     </>

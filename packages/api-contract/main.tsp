@@ -104,3 +104,44 @@ model Availability {
 
 @get @route("/api/meeting-types/{id}/availability")
 op getAvailability(@path @minValue(1) id: safeint): Availability | ValidationError | NotFoundError | StorageError | InternalError;
+
+model CreateBooking {
+  @minValue(1) meetingTypeId: safeint;
+  /** UTC instant with milliseconds and Z. End is determined by the server. */
+  startsAt: string;
+  @minLength(1) @maxLength(100) guestName: string;
+  @minLength(1) @maxLength(254) guestEmail: string;
+  @maxLength(2000) note?: string | null;
+  /** UUID v4 of this confirmation attempt. */
+  requestId: string;
+}
+
+model Booking extends Slot {
+  id: safeint;
+  meetingTypeId: safeint;
+  meetingTypeCode: string;
+  meetingTypeName: string;
+  durationMinutes: int32;
+  meetingTypeDeleted: boolean;
+  guestName: string;
+  guestEmail: string;
+  note: string | null;
+  status: "confirmed" | "cancelled";
+}
+
+model BookingResult {
+  serverNow: string;
+  booking: Booking;
+}
+
+@post @route("/api/bookings")
+op createBooking(@body body: CreateBooking): {
+  @statusCode statusCode: 201;
+  @body body: BookingResult;
+} | {
+  @statusCode statusCode: 200;
+  @body body: BookingResult;
+} | ValidationError | NotFoundError | ConflictError | StorageError | InternalError;
+
+@get @route("/api/bookings/{id}")
+op getBooking(@path @minValue(1) id: safeint): BookingResult | ValidationError | NotFoundError | StorageError | InternalError;

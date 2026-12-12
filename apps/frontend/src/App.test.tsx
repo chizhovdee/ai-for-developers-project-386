@@ -45,9 +45,7 @@ test('гость видит объяснение записи и переход 
   expect(screen.getByRole('link', { name: 'Посмотреть типы встреч' }).getAttribute('href')).toBe(
     '/book',
   );
-  expect(
-    screen.getByText('Календарь доступен; подтверждение записи пока недоступно'),
-  ).toBeDefined();
+  expect(screen.getByText('Выберите время и подтвердите запись без регистрации')).toBeDefined();
   expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     'Выберите тип встречи',
     'Выберите свободное время',
@@ -233,3 +231,187 @@ test('неизвестный код не подменяется типом и д
   expect(screen.getByRole('link', { name: 'Все типы встреч' }).getAttribute('href')).toBe('/book');
   expect(screen.queryByText('Выбор времени и бронирование пока недоступны')).toBeNull();
 });
+
+const bookingType = {
+  id: 1,
+  code: 'intro',
+  name: 'Знакомство',
+  description: 'Вопросы',
+  durationMinutes: 30,
+};
+const bookingAvailability = {
+  serverNow: '2026-12-28T05:00:00.000Z',
+  ownerTimeZone: 'Europe/Moscow',
+  windowStartDate: '2026-12-28',
+  windowEndDate: '2027-01-10',
+  slots: [{ startsAt: '2026-12-28T06:00:00.000Z', endsAt: '2026-12-28T06:30:00.000Z' }],
+};
+
+test('booking step preserves the draft across calendar navigation, shows field errors and blocks duplicate sends', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) =>
+      Response.json(request.url.endsWith('/availability') ? bookingAvailability : bookingType),
+    ),
+  );
+  renderApp('/book/intro');
+  fireEvent.click(await screen.findByRole('button', { name: /2026.*2026/ }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getAllByRole('textbox')).toHaveLength(3);
+  fireEvent.change(screen.getByLabelText('Имя'), { target: { value: ' Гость ' } });
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'wrong' } });
+  fireEvent.change(screen.getByLabelText('Заметка'), { target: { value: ' Заметка ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Назад к календарю' }));
+  fireEvent.click(await screen.findByRole('button', { name: /2026.*2026/ }));
+  expect((screen.getByLabelText('Имя') as HTMLInputElement).value).toBe(' Гость ');
+  let respond!: (response: Response) => void;
+  const posts: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      posts.push(await request.json());
+      return new Promise<Response>((resolve) => {
+        respond = resolve;
+      });
+    }),
+  );
+  const form = screen.getByRole('button', { name: 'Подтвердить запись' }).closest('form')!;
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(screen.getByRole('button', { name: 'Подтверждаем…' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Назад к календарю' }).hasAttribute('disabled')).toBe(
+    true,
+  );
+  expect(posts[0]).toMatchObject({
+    meetingTypeId: 1,
+    startsAt: '2026-12-28T06:00:00.000Z',
+    guestName: ' Гость ',
+    requestId: expect.stringMatching(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    ),
+  });
+  respond(
+    Response.json(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Проверьте поля формы',
+        fieldErrors: [{ field: 'guestEmail', message: 'Введите корректный email' }],
+      },
+      { status: 400 },
+    ),
+  );
+  await screen.findByText('Введите корректный email');
+  expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true');
+  expect(screen.getByLabelText('Email').getAttribute('aria-describedby')).toBe('guestEmail-error');
+  expect((screen.getByLabelText('Заметка') as HTMLTextAreaElement).value).toBe(' Заметка ');
+});
+
+for (const [code, message] of [
+  ['SLOT_IN_PAST', 'Начало встречи уже прошло. Выберите другое время'],
+  ['SLOT_OUTSIDE_WINDOW', 'Время вне актуального окна записи. Выберите другой слот'],
+]) {
+  test(`${code}: fresh calendar does not automatically enter a replacement slot`, async () => {
+    let loads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        if (request.method === 'POST') return Response.json({ code, message }, { status: 400 });
+        if (request.url.endsWith('/availability')) {
+          loads++;
+          return Response.json(bookingAvailability);
+        }
+        return Response.json(bookingType);
+      }),
+    );
+    renderApp('/book/intro');
+    fireEvent.click(await screen.findByRole('button', { name: /2026.*2026/ }));
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Гость' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить запись' }));
+    await screen.findByText(message!);
+    await screen.findByRole('heading', { name: 'Свободное время' });
+    expect(loads).toBe(2);
+    expect(screen.queryByLabelText('Имя')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Подтверждение записи' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /2026.*2026/ }));
+    expect((screen.getByLabelText('Имя') as HTMLInputElement).value).toBe('Гость');
+  });
+}
+
+test('permanent booking page handles loading, retry and cancelled records without fictional actions', async () => {
+  let respond!: (response: Response) => void;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve;
+        }),
+    ),
+  );
+  renderApp('/bookings/1');
+  await screen.findByText('Загружаем бронирование…');
+  await waitFor(() => expect(respond).toBeDefined());
+  respond(Response.json({ code: 'STORAGE_BUSY', message: 'Хранилище занято' }, { status: 503 }));
+  await screen.findByText('Не удалось загрузить бронирование');
+  const booking = {
+    id: 1,
+    meetingTypeId: 1,
+    meetingTypeCode: 'intro',
+    meetingTypeName: 'Знакомство',
+    durationMinutes: 30,
+    meetingTypeDeleted: true,
+    startsAt: '2026-12-28T06:00:00.000Z',
+    endsAt: '2026-12-28T06:30:00.000Z',
+    guestName: 'Гость',
+    guestEmail: 'Guest@example.test',
+    note: null,
+    status: 'cancelled',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ serverNow: '2027-01-01T10:00:00.000Z', booking })),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await screen.findByRole('heading', { name: 'Встреча отменена' });
+  expect(screen.getByRole('link', { name: /\/bookings\/1/ }).getAttribute('href')).toBe(
+    '/bookings/1',
+  );
+  expect(screen.queryByRole('button', { name: /Отмен/ })).toBeNull();
+  expect(screen.queryByText(/остаётся в силе/)).toBeNull();
+});
+
+for (const [serverNow, title, warning] of [
+  ['2026-12-28T06:00:00.000Z', 'Запись подтверждена', true],
+  ['2026-12-28T06:30:00.000Z', 'Время встречи прошло', false],
+] as const) {
+  test(`permanent page: ${title}, including a deleted type`, async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          serverNow,
+          booking: {
+            id: 1,
+            meetingTypeId: 1,
+            meetingTypeCode: 'intro',
+            meetingTypeName: 'Знакомство',
+            durationMinutes: 30,
+            meetingTypeDeleted: true,
+            startsAt: '2026-12-28T06:00:00.000Z',
+            endsAt: '2026-12-28T06:30:00.000Z',
+            guestName: 'Гость',
+            guestEmail: 'Guest@example.test',
+            note: '<b>Обычный текст</b>',
+            status: 'confirmed',
+          },
+        }),
+      ),
+    );
+    renderApp('/bookings/1');
+    await screen.findByRole('heading', { name: title });
+    expect(Boolean(screen.queryByText(/остаётся в силе/))).toBe(warning);
+    expect(screen.getByText('<b>Обычный текст</b>').querySelector('b')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Отмен/ })).toBeNull();
+  });
+}

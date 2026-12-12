@@ -30,10 +30,9 @@ test('real availability: device zone, occupied intervals, midnight, month naviga
     const slot = page.getByRole('button', { name: /31 декабря 2026.*23:30.*1 января 2027.*00:00/ });
     await expect(slot).toBeVisible();
     await slot.press('Enter');
-    await expect(page.getByRole('status')).toBeVisible();
-    await expect(
-      page.getByText('Время не удерживается. Подтверждение записи пока недоступно.'),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Подтверждение записи' })).toBeVisible();
+    await expect(page.getByText('Время не удерживается до подтверждения записи.')).toBeVisible();
+    await page.getByRole('button', { name: 'Назад к календарю' }).click();
     await page.getByRole('button', { name: 'Следующий месяц' }).click();
     await page.getByRole('button', { name: '2027-01-01' }).click();
     await expect(page.getByRole('heading', { name: 'Слоты на 2027-01-01' })).toBeVisible();

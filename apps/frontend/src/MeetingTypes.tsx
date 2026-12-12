@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Modal } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { AvailabilityCalendar } from './AvailabilityCalendar';
+import { BookingFlow } from './Booking';
 import {
   createMeetingType,
   getMeetingTypeByCode,
@@ -268,7 +268,7 @@ function TypeDetails({ code }: { code: string }) {
           <h1>{item.name}</h1>
           <p className="type-description">{item.description}</p>
           <p>{item.durationMinutes} мин</p>
-          <AvailabilityCalendar meetingTypeId={item.id} />
+          <BookingFlow type={item} />
         </>
       )}
       <Link to="/book">Все типы встреч</Link>

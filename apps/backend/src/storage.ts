@@ -19,6 +19,7 @@ export function openStorage(databasePath: string) {
     for (const [version, file] of [
       [1, '001-meeting-types.sql'],
       [2, '002-bookings.sql'],
+      [3, '003-booking-overlaps.sql'],
     ] as const) {
       if (!db.prepare('SELECT version FROM schema_migrations WHERE version = ?').get(version)) {
         db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
