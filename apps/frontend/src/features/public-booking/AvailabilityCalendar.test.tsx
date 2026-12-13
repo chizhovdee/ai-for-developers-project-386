@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AvailabilityCalendar } from './AvailabilityCalendar';
-import { renderWithProviders as render } from '../test/render';
+import { renderWithProviders as render } from '../../test/render';
 
 afterEach(() => {
   cleanup();

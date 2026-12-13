@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Alert, Button, Card } from '@mantine/core';
-import { deviceTimeZone, guestZone, intervalLabel } from '../time';
-import { apiFailure, useBooking } from '../server-state';
-import { CancelBooking } from './CancelBooking';
+import { useQuery } from '@tanstack/react-query';
+import { deviceTimeZone, guestZone, intervalLabel } from '../../helpers/time';
+import { apiFailure } from '../../api/client';
+import { bookingOptions } from '../../api/queries';
+import { CancelBooking } from '../cancel-booking/CancelBooking';
 
-export function BookingPage({ id }: { id: string }) {
-  const query = useBooking(Number(id));
+export function BookingDetails({ id }: { id: string }) {
+  const query = useQuery(bookingOptions(Number(id)));
   const result = query.data;
   const failure = apiFailure(query.error);
   const missing = failure?.status === 404 || failure?.status === 400;
@@ -24,7 +26,7 @@ export function BookingPage({ id }: { id: string }) {
   const booking = result?.booking;
   const ended = booking && result && booking.endsAt <= result.serverNow;
   return (
-    <main className="types-page booking-page">
+    <>
       {query.isFetching && !result && <output>Загружаем бронирование…</output>}
       {query.isError &&
         !query.isFetching &&
@@ -101,7 +103,6 @@ export function BookingPage({ id }: { id: string }) {
           </p>
         </>
       )}
-      <Link to="/book">Все типы встреч</Link>
-    </main>
+    </>
   );
 }

@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { Modal, Button, Alert, Group } from '@mantine/core';
 import { type Booking, type BookingResult } from '@calendar/api-client';
-import { intervalLabel } from '../time';
-import { apiOptions, apiFailure, useReadBooking, useCancelBooking } from '../server-state';
+import { intervalLabel } from '../../helpers/time';
+import { apiOptions, apiFailure } from '../../api/client';
+import { useReadBooking, useCancelBooking } from './hooks';
 
 export function CancelBooking({
   booking,

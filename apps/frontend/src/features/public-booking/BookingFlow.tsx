@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Alert, Button, Group, TextInput, Textarea } from '@mantine/core';
 import type { MeetingType, Slot } from '@calendar/api-client';
 import { AvailabilityCalendar } from './AvailabilityCalendar';
-import { deviceTimeZone, guestZone, intervalLabel } from '../time';
+import { deviceTimeZone, guestZone, intervalLabel } from '../../helpers/time';
 import { useConfirmationAttempt } from './confirmation-attempt';
 import './public-booking.css';
 

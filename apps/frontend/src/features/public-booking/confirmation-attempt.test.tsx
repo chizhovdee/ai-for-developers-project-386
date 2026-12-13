@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { renderRoute } from '../test/render';
+import { renderRoute } from '../../test/render';
 import type { BookingResult } from '@calendar/api-client';
 
 afterEach(() => {

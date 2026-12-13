@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react';
 import { Button, Alert, Card } from '@mantine/core';
 import type { Booking } from '@calendar/api-client';
-import { intervalLabel } from '../time';
-import { OwnerNavigation } from '../OwnerNavigation';
-import { CancelBooking } from '../booking/CancelBooking';
-import { useOwnerMeetings } from '../server-state';
+import { useQuery } from '@tanstack/react-query';
+import { intervalLabel } from '../../helpers/time';
+import { CancelBooking } from '../cancel-booking/CancelBooking';
+import { ownerMeetingsOptions } from '../../api/queries';
 
-export function OwnerMeetings() {
-  const query = useOwnerMeetings();
+export function OwnerMeetingsSnapshot() {
+  const query = useQuery(ownerMeetingsOptions());
   const snapshot = query.data;
   const [cancelling, setCancelling] = useState<Booking>();
   const [notice, setNotice] = useState<string>();
@@ -18,8 +18,7 @@ export function OwnerMeetings() {
   }
 
   return (
-    <main className="types-page booking-page">
-      <OwnerNavigation />
+    <>
       <p className="eyebrow">Владелец календаря</p>
       <h1 tabIndex={-1} ref={heading}>
         Предстоящие и текущие встречи
@@ -97,6 +96,6 @@ export function OwnerMeetings() {
           }}
         />
       )}
-    </main>
+    </>
   );
 }

@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createBookingMutation } from '@calendar/api-client/query';
 import type { ApiError, BookingResult, CreateBooking } from '@calendar/api-client';
-import { apiFailure, apiOptions, recordBooking } from '../server-state';
+import { apiFailure, apiOptions } from '../../api/client';
+import { recordBooking } from '../../api/booking-cache';
 
 const calendarRefusals = new Set([
   'SLOT_CONFLICT',

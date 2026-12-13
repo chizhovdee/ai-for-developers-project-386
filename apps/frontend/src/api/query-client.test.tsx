@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, cleanup } from '@testing-library/react';
 import { focusManager } from '@tanstack/react-query';
 import { afterEach, expect, test, vi } from 'vitest';
-import { renderRoute } from './test/render';
+import { renderRoute } from '../test/render';
 
 afterEach(() => {
   cleanup();

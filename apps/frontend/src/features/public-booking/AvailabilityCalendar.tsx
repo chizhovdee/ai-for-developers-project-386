@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Alert, Button } from '@mantine/core';
 import type { Availability, Slot } from '@calendar/api-client';
-import { deviceTimeZone, guestZone, intervalLabel, localDate } from '../time';
-import { apiFailure, useAvailability } from '../server-state';
+import { deviceTimeZone, guestZone, intervalLabel, localDate } from '../../helpers/time';
+import { apiFailure } from '../../api/client';
+import { useAvailability } from './hooks';
 import './calendar.css';
 
 function Calendar({

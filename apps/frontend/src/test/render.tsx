@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { routeTree } from '../App';
-import { createQueryClient } from '../server-state';
+import { createQueryClient } from '../api/query-client';
 
 export function renderWithProviders(children: ReactNode) {
   const client = createQueryClient();

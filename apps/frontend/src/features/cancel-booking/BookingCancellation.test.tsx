@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { renderRoute } from '../test/render';
+import { renderRoute } from '../../test/render';
 import type { BookingResult } from '@calendar/api-client';
 
 const original: BookingResult = {

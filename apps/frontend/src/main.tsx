@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { routeTree } from './App';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createQueryClient } from './server-state';
+import { createQueryClient } from './api/query-client';
 
 const router = createRouter({ routeTree });
 const queryClient = createQueryClient();

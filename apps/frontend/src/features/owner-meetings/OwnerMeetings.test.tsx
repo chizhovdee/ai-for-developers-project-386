@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { renderRoute } from '../test/render';
+import { renderRoute } from '../../test/render';
 import type { Booking } from '@calendar/api-client';
 
 beforeEach(() => {

@@ -1,32 +1,8 @@
 import { Button, Alert } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { MeetingTypeCard } from '../meeting-types/MeetingTypeCard';
-import { apiFailure, useMeetingTypes, usePublicType } from '../server-state';
-import { BookingFlow } from './BookingFlow';
-
-export function MeetingTypes() {
-  const query = useMeetingTypes();
-  return (
-    <main className="types-page">
-      <p className="eyebrow">Для гостей</p>
-      <h1>Типы встреч</h1>
-      {query.isFetching && <output>Загружаем типы встреч…</output>}
-      {query.isError && !query.isFetching && (
-        <Alert role="alert" color="orange">
-          <p>Не удалось загрузить типы встреч</p>
-          <Button onClick={() => void query.refetch()}>Повторить</Button>
-        </Alert>
-      )}
-      {query.data?.items.length === 0 && <p>Типов встреч пока нет</p>}
-      <div className="type-list">
-        {query.data?.items.map((item) => (
-          <MeetingTypeCard key={item.id} item={item} />
-        ))}
-      </div>
-      <Link to="/">На главную</Link>
-    </main>
-  );
-}
+import { apiFailure } from '../api/client';
+import { usePublicType } from '../features/public-booking/hooks';
+import { BookingFlow } from '../features/public-booking/BookingFlow';
 
 export function MeetingTypePage({ code }: { code: string }) {
   return <TypeDetails key={code} code={code} />;
