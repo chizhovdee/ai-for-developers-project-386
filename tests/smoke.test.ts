@@ -305,16 +305,14 @@ test('cancelling an ongoing long meeting frees only admissible future starts aro
   expect(before.data.slots[0]?.startsAt).toBe('2026-12-28T08:30:00.000Z');
   await cancelBooking({ baseUrl, path: { id: long.data.booking.id }, throwOnError: true });
   const after = await getAvailability({ baseUrl, path: { id: 1 }, throwOnError: true });
-  expect(after.data.slots.slice(0, 4)).toEqual([
-    { startsAt: '2026-12-28T07:20:00.000Z', endsAt: '2026-12-28T07:50:00.000Z' },
-    { startsAt: '2026-12-28T07:25:00.000Z', endsAt: '2026-12-28T07:55:00.000Z' },
+  expect(after.data.slots.slice(0, 2)).toEqual([
     { startsAt: '2026-12-28T07:30:00.000Z', endsAt: '2026-12-28T08:00:00.000Z' },
     { startsAt: '2026-12-28T08:30:00.000Z', endsAt: '2026-12-28T09:00:00.000Z' },
   ]);
   for (const [startsAt, code] of [
     ['2026-12-28T07:15:00.000Z', 'SLOT_IN_PAST'],
     ['2026-12-28T07:21:00.000Z', 'SLOT_OFF_GRID'],
-    ['2026-12-28T07:35:00.000Z', 'SLOT_CONFLICT'],
+    ['2026-12-28T08:00:00.000Z', 'SLOT_CONFLICT'],
     ['2026-12-28T14:35:00.000Z', 'SLOT_OUTSIDE_WORKING_HOURS'],
     ['2027-01-11T07:20:00.000Z', 'SLOT_OUTSIDE_WINDOW'],
   ] as const) {
@@ -326,7 +324,7 @@ test('cancelling an ongoing long meeting frees only admissible future starts aro
   }
   const replacement = await createBooking({
     baseUrl,
-    body: { ...body, startsAt: '2026-12-28T07:20:00.000Z', requestId: randomUUID() },
+    body: { ...body, startsAt: '2026-12-28T07:30:00.000Z', requestId: randomUUID() },
     throwOnError: true,
   });
   expect(replacement.response.status).toBe(201);
@@ -885,15 +883,20 @@ test('all cross-type overlaps conflict while half-open adjacency and a closing-t
   const { first, body } = await bookingFixture();
   const baseUrl = first.address;
   await createBooking({ baseUrl, body: { ...body, meetingTypeId: 2 }, throwOnError: true });
-  for (const startsAt of [
-    '2026-12-28T06:45:00.000Z',
-    body.startsAt,
-    '2026-12-28T07:15:00.000Z',
-    '2026-12-28T07:45:00.000Z',
-  ]) {
+  const crossing = await createMeetingType({
+    baseUrl,
+    body: { code: 'crossing', name: 'Пересечение', description: 'Вопросы', durationMinutes: 45 },
+    throwOnError: true,
+  });
+  for (const [meetingTypeId, startsAt] of [
+    [crossing.data.id, '2026-12-28T06:45:00.000Z'],
+    [1, body.startsAt],
+    [1, '2026-12-28T07:30:00.000Z'],
+    [crossing.data.id, '2026-12-28T07:30:00.000Z'],
+  ] as const) {
     const response = await createBooking({
       baseUrl,
-      body: { ...body, startsAt, requestId: randomUUID() },
+      body: { ...body, meetingTypeId, startsAt, requestId: randomUUID() },
     });
     expect(response.response?.status).toBe(409);
     expect(response.error).toEqual({
@@ -1194,7 +1197,67 @@ test('production monolith starts and serves the API and frontend', async () => {
   }
 });
 
-test('availability uses one server instant, a five-minute grid and the owner calendar window', async () => {
+test('HTTP offers duration starts without shifting around other types, rejects old-grid attempts, and preserves old off-grid bookings', async () => {
+  const { start, databasePath } = await fixture();
+  const { address: baseUrl } = await start('2026-12-28T05:00:00.000Z');
+  for (const [code, durationMinutes] of [
+    ['twenty', 20],
+    ['other', 10],
+  ] as const) {
+    await createMeetingType({
+      baseUrl,
+      body: { code, durationMinutes, name: code, description: 'Вопросы' },
+      throwOnError: true,
+    });
+  }
+  // Persisted under the former five-minute start grid; no migration/revalidation.
+  insertBooking(databasePath, 1, '2026-12-29T06:05:00.000Z', '2026-12-29T06:25:00.000Z');
+  insertBooking(databasePath, 2, '2026-12-28T06:25:00.000Z', '2026-12-28T06:35:00.000Z');
+  const db = new DatabaseSync(databasePath);
+  const old = db.prepare('SELECT requestId FROM bookings WHERE id = 1').get() as {
+    requestId: string;
+  };
+  db.close();
+  const available = await getAvailability({ baseUrl, path: { id: 1 }, throwOnError: true });
+  expect(available.response.status).toBe(200);
+  expect(available.data.slots.slice(0, 3).map((slot) => slot.startsAt)).toEqual([
+    '2026-12-28T06:00:00.000Z',
+    '2026-12-28T06:40:00.000Z',
+    '2026-12-28T07:00:00.000Z',
+  ]);
+  const body = {
+    meetingTypeId: 1,
+    startsAt: '2026-12-28T06:05:00.000Z',
+    guestName: 'Вымышленный гость',
+    guestEmail: 'guest@example.test',
+    note: 'Вымышленная заметка',
+    requestId: randomUUID(),
+  };
+  const refused = await createBooking({ baseUrl, body });
+  expect(refused.response?.status).toBe(400);
+  expect(refused.error?.code).toBe('SLOT_OFF_GRID');
+  const created = await createBooking({
+    baseUrl,
+    body: { ...body, startsAt: '2026-12-28T06:40:00.000Z' },
+    throwOnError: true,
+  });
+  expect(created.response.status).toBe(201);
+  const attempt = { ...body, startsAt: '2026-12-29T06:05:00.000Z', requestId: old.requestId };
+  const read = await getBooking({ baseUrl, path: { id: 1 }, throwOnError: true });
+  const replay = await createBooking({ baseUrl, body: attempt, throwOnError: true });
+  expect(replay.response.status).toBe(200);
+  expect(replay.data).toEqual(read.data);
+  const page = await fetch(`${baseUrl}/bookings/1`);
+  expect(page.status).toBe(200);
+  expect(page.headers.get('content-type')).toContain('text/html');
+  const cancelled = await cancelBooking({ baseUrl, path: { id: 1 }, throwOnError: true });
+  expect(cancelled.data.booking.status).toBe('cancelled');
+  const cancelledReplay = await createBooking({ baseUrl, body: attempt, throwOnError: true });
+  expect(cancelledReplay.response.status).toBe(200);
+  expect(cancelledReplay.data).toEqual(cancelled.data);
+});
+
+test('availability uses one server instant, a duration-defined grid and the owner calendar window', async () => {
   const { start } = await fixture();
   const { address: baseUrl } = await start('2026-12-31T06:00:00.000Z');
   const { data: type } = await createMeetingType({
@@ -1212,14 +1275,14 @@ test('availability uses one server instant, a five-minute grid and the owner cal
     windowEndDate: '2027-01-13',
   });
   expect(availability.slots[0]).toEqual({
-    startsAt: '2026-12-31T06:05:00.000Z',
-    endsAt: '2026-12-31T06:35:00.000Z',
+    startsAt: '2026-12-31T06:30:00.000Z',
+    endsAt: '2026-12-31T07:00:00.000Z',
   });
   expect(availability.slots.at(-1)).toEqual({
     startsAt: '2027-01-13T14:30:00.000Z',
     endsAt: '2027-01-13T15:00:00.000Z',
   });
-  expect(availability.slots).toHaveLength(1029);
+  expect(availability.slots).toHaveLength(179);
 });
 
 test('real persisted bookings block all types, cancelled bookings do not, and deletion does not free time', async () => {
@@ -1346,8 +1409,8 @@ test('availability boundaries keep fourteen calendar dates, weekends and every d
       480,
       '2026-12-28',
       '2027-01-10',
-      '2026-12-28T06:05:00.000Z',
-      '2026-12-28T14:05:00.000Z',
+      '2026-12-29T06:00:00.000Z',
+      '2026-12-29T14:00:00.000Z',
     ],
     [
       '2027-01-31T15:00:00.000Z',
@@ -1374,7 +1437,9 @@ test('availability boundaries keep fourteen calendar dates, weekends and every d
     expect([data.windowStartDate, data.windowEndDate]).toEqual([firstDate, lastDate]);
     expect(data.serverNow).toBe(now);
     expect(data.slots[0]).toEqual({ startsAt: firstStart, endsAt: firstEnd });
-    expect(data.slots.at(-1)?.endsAt.slice(11)).toBe('15:00:00.000Z');
+    expect(data.slots.at(-1)?.endsAt.slice(11)).toBe(
+      durationMinutes === 480 ? '14:00:00.000Z' : '15:00:00.000Z',
+    );
     expect(data.slots.map((slot) => slot.startsAt)).toEqual(
       data.slots.map((slot) => slot.startsAt).sort(),
     );
@@ -1472,16 +1537,7 @@ test('partial overlaps and containment are excluded, adjacency is allowed; a ful
     result.data.slots
       .filter((slot) => slot.startsAt < '2026-12-28T08:05:00.000Z')
       .map((slot) => slot.startsAt),
-  ).toEqual([
-    '2026-12-28T06:00:00.000Z',
-    '2026-12-28T06:05:00.000Z',
-    '2026-12-28T06:10:00.000Z',
-    '2026-12-28T06:15:00.000Z',
-    '2026-12-28T06:20:00.000Z',
-    '2026-12-28T06:25:00.000Z',
-    '2026-12-28T06:30:00.000Z',
-    '2026-12-28T08:00:00.000Z',
-  ]);
+  ).toEqual(['2026-12-28T06:00:00.000Z', '2026-12-28T06:30:00.000Z', '2026-12-28T08:00:00.000Z']);
   const { data: longType } = await createMeetingType({
     baseUrl,
     body: {

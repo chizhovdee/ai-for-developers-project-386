@@ -50,7 +50,7 @@ export function OwnerMeetingsSnapshot() {
         {snapshot?.items.map((meeting) => (
           <Card component="article" key={meeting.id} className="type-card booking-details">
             <h2>{meeting.meetingTypeName}</h2>
-            <p className="duration-chip">Длительность · {meeting.durationMinutes} мин</p>
+            <p className="duration-metadata">Длительность · {meeting.durationMinutes} мин</p>
             <p className="meeting-time">
               <span>Время встречи</span>
               <time dateTime={meeting.startsAt}>{intervalLabel(meeting, 'Europe/Moscow')}</time>

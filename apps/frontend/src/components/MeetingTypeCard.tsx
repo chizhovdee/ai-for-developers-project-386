@@ -6,14 +6,10 @@ export function MeetingTypeCard({ item, onDelete }: { item: MeetingType; onDelet
   return (
     <Card component="article" className="type-card">
       <h2>{item.name}</h2>
+      <p className="duration-metadata">Длительность · {item.durationMinutes} мин</p>
       <p className="type-description">{item.description}</p>
-      <p className="duration-chip">Длительность · {item.durationMinutes} мин</p>
-      <Link
-        className={onDelete ? 'text-link' : 'action-link'}
-        to="/book/$code"
-        params={{ code: item.code }}
-      >
-        {onDelete ? `${window.location.origin}/book/${item.code}` : 'Подробнее'}
+      <Link className="action-link" to="/book/$code" params={{ code: item.code }}>
+        {onDelete ? 'Открыть страницу записи' : 'Подробнее'}
       </Link>
       {onDelete && (
         <div className="type-actions">

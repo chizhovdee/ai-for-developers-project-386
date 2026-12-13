@@ -27,7 +27,7 @@ test('владелец создаёт тип; гость бронирует; п�
     await dialog.getByLabel('Длительность, минуты').fill('30');
     await dialog.getByRole('button', { name: 'Создать', exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await page.getByRole('link', { name: /\/book\/intro-call/ }).click();
+    await page.getByRole('link', { name: 'Открыть страницу записи' }).click();
     await expect(page.getByRole('heading', { name: 'Знакомство', exact: true })).toBeVisible();
     await expect(page.getByText('Первый разговор о проекте')).toBeVisible();
     await expect(page.getByText('Длительность · 30 мин')).toBeVisible();
@@ -113,7 +113,9 @@ test('узкий экран: длинные данные помещаются, �
     expect(await dialog.getByLabel('Публичный код').inputValue()).toBe('');
     await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await page.getByRole('link', { name: new RegExp(`/book/${code}`) }).click();
+    const publicLink = page.getByRole('link', { name: 'Открыть страницу записи' });
+    await expect(publicLink).toHaveAttribute('href', `/book/${code}`);
+    await publicLink.click();
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

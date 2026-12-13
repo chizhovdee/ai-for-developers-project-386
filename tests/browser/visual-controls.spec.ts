@@ -40,6 +40,29 @@ for (const width of [1440, 320]) {
         });
       }
     }
+    async function checkMetadata() {
+      const metadata = page.getByText('Длительность · 20 мин');
+      await expect(metadata).toBeVisible();
+      const presentation = await metadata.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const description = element.nextElementSibling;
+        return {
+          background: style.backgroundColor,
+          border: style.borderWidth,
+          cursor: style.cursor,
+          tag: element.tagName,
+          beforeDescription: description?.classList.contains('type-description'),
+        };
+      });
+      expect(presentation).toMatchObject({
+        background: 'rgba(0, 0, 0, 0)',
+        border: '0px',
+        cursor: 'auto',
+        tag: 'P',
+        beforeDescription: true,
+      });
+      measurements['durationMetadata'] = presentation;
+    }
     try {
       await createMeetingType({
         baseUrl: server.address,
@@ -47,7 +70,7 @@ for (const width of [1440, 320]) {
           code: 'intro',
           name: 'Первая встреча',
           description: 'Определим цели и обсудим проект',
-          durationMinutes: 15,
+          durationMinutes: 20,
         },
         throwOnError: true,
       });
@@ -58,7 +81,7 @@ for (const width of [1440, 320]) {
         'aria-current',
         'page',
       );
-      await expect(page.getByText('Длительность · 15 мин')).toBeVisible();
+      await checkMetadata();
       await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
       await expect(nav.getByRole('link', { name: 'Типы встреч' })).toBeFocused();
@@ -73,7 +96,13 @@ for (const width of [1440, 320]) {
       });
       expect(String((measurements['navFocus'] as { outline: string }).outline)).toContain('3px');
       await capture('owner-types');
-      await page.getByRole('link', { name: /\/book\/intro/ }).click();
+      const bookingLink = page.getByRole('link', { name: 'Открыть страницу записи' });
+      await expect(bookingLink).toHaveAttribute('href', '/book/intro');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await expect(bookingLink).toBeFocused();
+      await bookingLink.press('Enter');
       await expect(page.getByRole('table', { name: 'Календарь свободных дат' })).toBeVisible();
       const calendar = await page.locator('.calendar-panel').boundingBox();
       const slots = await page.getByRole('region', { name: 'Слоты выбранного дня' }).boundingBox();
@@ -91,10 +120,12 @@ for (const width of [1440, 320]) {
       }
       const buttons = page.locator('.slot-list button');
       await expect(buttons.first()).toHaveText('09:00');
+      expect((await buttons.allTextContents()).slice(0, 3)).toEqual(['09:00', '09:20', '09:40']);
+      await expect(buttons).toHaveCount(27);
       for (const label of await buttons.allTextContents()) expect(label).toMatch(/^\d{2}:\d{2}$/);
       await expect(buttons.first()).toHaveAttribute(
         'aria-label',
-        /28 декабря 2026.*09:00.*09:15.*Europe\/Moscow/,
+        /28 декабря 2026.*09:00.*09:20.*Europe\/Moscow/,
       );
       const slotBox = await buttons.first().boundingBox();
       expect(slotBox?.height).toBeGreaterThanOrEqual(44);
@@ -130,10 +161,12 @@ for (const width of [1440, 320]) {
       await expect(page.getByRole('heading', { name: 'Запись подтверждена' })).toBeVisible();
       await expect(page.locator('.meeting-time time')).toBeVisible();
       await capture('permanent');
+      const permanentUrl = page.url();
       await page.getByRole('link', { name: 'Все типы встреч' }).click();
       await expect(page.getByText('Загружаем типы встреч…')).not.toBeVisible();
       const details = page.getByRole('link', { name: 'Подробнее' });
       await expect(details).toHaveAttribute('href', '/book/intro');
+      await checkMetadata();
       measurements['cardAction'] = await details.evaluate((element) => ({
         color: getComputedStyle(element).color,
         background: getComputedStyle(element).backgroundColor,
@@ -146,6 +179,14 @@ for (const width of [1440, 320]) {
       ).toHaveAttribute('aria-current', 'page');
       await expect(page.locator('.meeting-time time')).toBeVisible();
       await capture('owner-meetings');
+      await page.goto(permanentUrl);
+      await page.getByRole('button', { name: 'Отменить встречу', exact: true }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Отменить встречу', exact: true })
+        .click();
+      await expect(page.getByRole('heading', { name: 'Встреча отменена' })).toBeVisible();
+      await capture('cancelled');
       if (evidence)
         await writeFile(
           path.join(evidence, `${width}-measurements.json`),

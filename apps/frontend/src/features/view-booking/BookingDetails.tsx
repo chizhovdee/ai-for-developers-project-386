@@ -53,7 +53,7 @@ export function BookingDetails({ id }: { id: string }) {
             aria-label="Детали встречи"
           >
             <h2>{booking.meetingTypeName}</h2>
-            <p className="duration-chip">Длительность · {booking.durationMinutes} мин</p>
+            <p className="duration-metadata">Длительность · {booking.durationMinutes} мин</p>
             <p className="meeting-time">
               <span>Время встречи</span>
               <time dateTime={booking.startsAt}>{intervalLabel(booking, timeZone)}</time>

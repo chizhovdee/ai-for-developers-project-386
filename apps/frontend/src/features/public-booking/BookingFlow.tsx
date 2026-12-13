@@ -48,7 +48,7 @@ export function BookingFlow({ type }: { type: MeetingType }) {
             Подтверждение записи
           </h2>
           <p>{type.name}</p>
-          <p className="duration-chip">Длительность · {type.durationMinutes} мин</p>
+          <p className="duration-metadata">Длительность · {type.durationMinutes} мин</p>
           <p className="meeting-time">
             <span>Время встречи</span>
             <time dateTime={selected.slot.startsAt}>

@@ -7,7 +7,6 @@ const MOSCOW_OFFSET = 3 * 60 * MINUTE;
 const WINDOW_DAYS = 14;
 const OPENING_HOUR = 9;
 const CLOSING_HOUR = 18;
-const SLOT_STEP = 5 * MINUTE;
 
 function windowFirstDay(now: Date) {
   const ownerNow = new Date(now.getTime() + MOSCOW_OFFSET);
@@ -55,11 +54,11 @@ function slotFailure(start: number, durationMinutes: number, now: Date, firstDay
       'SLOT_OUTSIDE_WORKING_HOURS',
       'Интервал вне рабочего времени',
     );
-  if ((start - opening) % SLOT_STEP !== 0)
+  if ((start - opening) % (durationMinutes * MINUTE) !== 0)
     return new OperationFailure(
       'invalid',
       'SLOT_OFF_GRID',
-      'Начало должно соответствовать шагу 5 минут',
+      'Начало должно соответствовать сетке длительности встречи от 09:00',
     );
   return undefined;
 }
@@ -80,7 +79,11 @@ export function calculateAvailability(
   for (let day = firstDay; day < firstDay + WINDOW_DAYS * DAY; day += DAY) {
     const { isWorking, opening, closing } = workingDay(day);
     if (!isWorking) continue;
-    for (let start = opening; start + durationMinutes * MINUTE <= closing; start += SLOT_STEP) {
+    for (
+      let start = opening;
+      start + durationMinutes * MINUTE <= closing;
+      start += durationMinutes * MINUTE
+    ) {
       const end = start + durationMinutes * MINUTE;
       if (slotFailure(start, durationMinutes, now, firstDay)) continue;
       if (occupied.some((booking) => start < booking.endsAt && end > booking.startsAt)) continue;

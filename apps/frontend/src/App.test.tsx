@@ -28,27 +28,38 @@ function renderApp(initialLocation = '/') {
   return renderRoute(initialLocation);
 }
 
-test('карточка типа явно подписывает длительность и сохраняет настоящую ссылку действия', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () =>
-      Response.json({
-        items: [
-          {
-            id: 1,
-            code: 'intro',
-            name: 'Знакомство',
-            description: 'Первый звонок',
-            durationMinutes: 15,
-          },
-        ],
-      }),
-    ),
-  );
-  renderApp('/book');
-  await screen.findByText('Длительность · 15 мин');
-  expect(screen.getByRole('link', { name: 'Подробнее' }).getAttribute('href')).toBe('/book/intro');
-});
+for (const location of ['/book', '/owner/types']) {
+  test(`${location}: карточка показывает длительность перед описанием и настоящую ссылку действия`, async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          items: [
+            {
+              id: 1,
+              code: 'intro',
+              name: 'Знакомство',
+              description: 'Первый звонок',
+              durationMinutes: 15,
+            },
+          ],
+        }),
+      ),
+    );
+    renderApp(location);
+    const duration = await screen.findByText('Длительность · 15 мин');
+    expect(
+      duration.compareDocumentPosition(screen.getByText('Первый звонок')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: location === '/book' ? 'Подробнее' : 'Открыть страницу записи' })
+        .getAttribute('href'),
+    ).toBe('/book/intro');
+    expect(screen.queryByText(/http.*\/book\/intro/)).toBeNull();
+  });
+}
 
 test('навигация владельца отмечает текущую страницу и обновляет её при клиентском переходе', async () => {
   renderApp('/owner/types');
@@ -236,7 +247,7 @@ test('ошибка занятого кода сохраняет черновик
   fireEvent.click(fresh.getByRole('button', { name: /^Создать$/ }));
   await screen.findByRole('heading', { name: 'Знакомство' });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(screen.getByRole('link', { name: /\/book\/intro-call/ }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'Открыть страницу записи' }).getAttribute('href')).toBe(
     '/book/intro-call',
   );
 });
