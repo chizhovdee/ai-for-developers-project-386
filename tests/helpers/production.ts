@@ -66,12 +66,14 @@ export async function startProduction(
   now?: string,
   insertGate?: string,
   cancellationGate?: string,
+  writerGate?: { path: string; operation: 'booking' | 'delete' },
 ) {
   const child = spawn(
     process.execPath,
     [
       ...(insertGate ? ['--import', './tests/helpers/insert-gate.mjs'] : []),
       ...(cancellationGate ? ['--import', './tests/helpers/cancellation-gate.mjs'] : []),
+      ...(writerGate ? ['--import', './tests/helpers/writer-gate.mjs'] : []),
       ...(now ? ['tests/helpers/clock-server.mjs', now] : ['apps/backend/dist/server.js']),
     ],
     {
@@ -84,6 +86,9 @@ export async function startProduction(
         DATABASE_PATH: databasePath,
         ...(insertGate ? { TEST_INSERT_GATE: insertGate } : {}),
         ...(cancellationGate ? { TEST_CANCELLATION_GATE: cancellationGate } : {}),
+        ...(writerGate
+          ? { TEST_WRITER_GATE: writerGate.path, TEST_WRITER_OPERATION: writerGate.operation }
+          : {}),
       },
       stdio: 'pipe',
     },
