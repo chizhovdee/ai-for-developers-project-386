@@ -22,7 +22,9 @@ export function MeetingTypesPage() {
           <MeetingTypeCard key={item.id} item={item} />
         ))}
       </div>
-      <Link to="/">На главную</Link>
+      <Link className="text-link" to="/">
+        На главную
+      </Link>
     </main>
   );
 }

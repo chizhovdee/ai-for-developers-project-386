@@ -30,7 +30,7 @@ test('владелец создаёт тип; гость бронирует; п�
     await page.getByRole('link', { name: /\/book\/intro-call/ }).click();
     await expect(page.getByRole('heading', { name: 'Знакомство', exact: true })).toBeVisible();
     await expect(page.getByText('Первый разговор о проекте')).toBeVisible();
-    await expect(page.getByText('30 мин')).toBeVisible();
+    await expect(page.getByText('Длительность · 30 мин')).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Знакомство', exact: true })).toBeVisible();
     await page.locator('.slot-list button').first().click();

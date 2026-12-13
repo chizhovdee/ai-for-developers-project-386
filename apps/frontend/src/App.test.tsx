@@ -28,6 +28,44 @@ function renderApp(initialLocation = '/') {
   return renderRoute(initialLocation);
 }
 
+test('карточка типа явно подписывает длительность и сохраняет настоящую ссылку действия', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        items: [
+          {
+            id: 1,
+            code: 'intro',
+            name: 'Знакомство',
+            description: 'Первый звонок',
+            durationMinutes: 15,
+          },
+        ],
+      }),
+    ),
+  );
+  renderApp('/book');
+  await screen.findByText('Длительность · 15 мин');
+  expect(screen.getByRole('link', { name: 'Подробнее' }).getAttribute('href')).toBe('/book/intro');
+});
+
+test('навигация владельца отмечает текущую страницу и обновляет её при клиентском переходе', async () => {
+  renderApp('/owner/types');
+  const nav = within(await screen.findByRole('navigation', { name: 'Разделы владельца' }));
+  expect(nav.getByRole('link', { name: 'Типы встреч' }).getAttribute('aria-current')).toBe('page');
+  const meetings = nav.getByRole('link', { name: 'Предстоящие и текущие встречи' });
+  expect(meetings.getAttribute('aria-current')).toBeNull();
+  fireEvent.click(meetings);
+  await screen.findByRole('heading', { name: 'Предстоящие и текущие встречи' });
+  const updatedNav = within(screen.getByRole('navigation', { name: 'Разделы владельца' }));
+  expect(
+    updatedNav
+      .getByRole('link', { name: 'Предстоящие и текущие встречи' })
+      .getAttribute('aria-current'),
+  ).toBe('page');
+});
+
 test('гость видит объяснение записи и переход к ней', async () => {
   renderApp();
 

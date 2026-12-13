@@ -45,7 +45,9 @@ export function OwnerTypesPage() {
           />
         ))}
       </div>
-      <Link to="/">На главную</Link>
+      <Link className="text-link" to="/">
+        На главную
+      </Link>
       {deleting && (
         <DeleteType
           item={deleting}

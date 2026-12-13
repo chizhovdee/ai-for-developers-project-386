@@ -5,7 +5,9 @@ export function MeetingTypePage({ code }: { code: string }) {
   return (
     <main className="types-page">
       <TypeDetails key={code} code={code} />
-      <Link to="/book">Все типы встреч</Link>
+      <Link className="text-link" to="/book">
+        Все типы встреч
+      </Link>
     </main>
   );
 }

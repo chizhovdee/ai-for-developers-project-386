@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, Link, Outlet, redirect } from '@tanstack/react-router';
 import './App.css';
 import './components/meeting-presentation.css';
+import './components/navigation.css';
 import { LandingPage } from './pages/LandingPage';
 import { MeetingTypesPage } from './pages/MeetingTypesPage';
 import { MeetingTypePage } from './pages/MeetingTypePage';

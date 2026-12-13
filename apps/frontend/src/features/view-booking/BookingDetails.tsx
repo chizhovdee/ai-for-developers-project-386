@@ -53,8 +53,11 @@ export function BookingDetails({ id }: { id: string }) {
             aria-label="Детали встречи"
           >
             <h2>{booking.meetingTypeName}</h2>
-            <p>{booking.durationMinutes} мин</p>
-            <p>{intervalLabel(booking, timeZone)}</p>
+            <p className="duration-chip">Длительность · {booking.durationMinutes} мин</p>
+            <p className="meeting-time">
+              <span>Время встречи</span>
+              <time dateTime={booking.startsAt}>{intervalLabel(booking, timeZone)}</time>
+            </p>
             <p>Часовой пояс: {timeZone}</p>
             {fallback && (
               <Alert role="alert" color="orange">
@@ -97,7 +100,7 @@ export function BookingDetails({ id }: { id: string }) {
           )}
           <p>
             Сохраните постоянную ссылку:{' '}
-            <Link to="/bookings/$id" params={{ id: String(booking.id) }}>
+            <Link className="text-link" to="/bookings/$id" params={{ id: String(booking.id) }}>
               {window.location.origin}/bookings/{booking.id}
             </Link>
           </p>

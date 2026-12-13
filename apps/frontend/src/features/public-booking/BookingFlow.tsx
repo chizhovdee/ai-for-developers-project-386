@@ -47,10 +47,14 @@ export function BookingFlow({ type }: { type: MeetingType }) {
           <h2 tabIndex={-1} ref={heading}>
             Подтверждение записи
           </h2>
-          <p>
-            {type.name} · {type.durationMinutes} мин
+          <p>{type.name}</p>
+          <p className="duration-chip">Длительность · {type.durationMinutes} мин</p>
+          <p className="meeting-time">
+            <span>Время встречи</span>
+            <time dateTime={selected.slot.startsAt}>
+              {intervalLabel(selected.slot, selected.timeZone)}
+            </time>
           </p>
-          <p>{intervalLabel(selected.slot, selected.timeZone)}</p>
           <p>Часовой пояс: {selected.timeZone}</p>
           {guestZone(deviceTimeZone()).fallback && (
             <Alert role="alert" color="orange">

@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { Alert, Button } from '@mantine/core';
 import type { Availability, Slot } from '@calendar/api-client';
-import { deviceTimeZone, guestZone, intervalLabel, localDate } from '../../helpers/time';
+import {
+  deviceTimeZone,
+  guestZone,
+  intervalLabel,
+  localDate,
+  slotTimeLabel,
+} from '../../helpers/time';
 import { apiFailure } from '../../api/client';
 import { useAvailability } from './hooks';
 import './calendar.css';
@@ -67,88 +73,93 @@ function Calendar({
       {availability.slots.length === 0 ? (
         <p>Свободных слотов в этом окне нет</p>
       ) : (
-        <>
-          <div className="calendar-navigation">
-            <Button
-              variant="default"
-              aria-label="Предыдущий месяц"
-              disabled={month <= rangeStart.slice(0, 7)}
-              onClick={() => changeMonth(-1)}
-            >
-              ←
-            </Button>
-            <h3 aria-live="polite">
-              {new Intl.DateTimeFormat('ru', {
-                month: 'long',
-                year: 'numeric',
-                timeZone: 'UTC',
-              }).format(monthStart)}
-            </h3>
-            <Button
-              variant="default"
-              aria-label="Следующий месяц"
-              disabled={month >= rangeEnd.slice(0, 7)}
-              onClick={() => changeMonth(1)}
-            >
-              →
-            </Button>
-          </div>
-          <table className="calendar-month" aria-label="Календарь свободных дат">
-            <thead>
-              <tr>
-                {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
-                  <th scope="col" key={day}>
-                    {day}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: cells.length / 7 }, (_, week) => (
-                <tr key={week}>
-                  {cells.slice(week * 7, week * 7 + 7).map((date, index) => (
-                    <td key={date ?? index}>
-                      {date && (
-                        <Button
-                          variant={selectedDate === date ? 'filled' : 'default'}
-                          aria-label={date}
-                          aria-pressed={selectedDate === date}
-                          disabled={!byDay.has(date)}
-                          onClick={() => {
-                            setSelectedDate(date);
-                            setSelectedSlot(undefined);
-                          }}
-                        >
-                          {Number(date.slice(-2))}
-                        </Button>
-                      )}
-                    </td>
+        <div className="availability-grid">
+          <div className="calendar-panel">
+            <div className="calendar-navigation">
+              <Button
+                variant="default"
+                aria-label="Предыдущий месяц"
+                disabled={month <= rangeStart.slice(0, 7)}
+                onClick={() => changeMonth(-1)}
+              >
+                ←
+              </Button>
+              <h3 aria-live="polite">
+                {new Intl.DateTimeFormat('ru', {
+                  month: 'long',
+                  year: 'numeric',
+                  timeZone: 'UTC',
+                }).format(monthStart)}
+              </h3>
+              <Button
+                variant="default"
+                aria-label="Следующий месяц"
+                disabled={month >= rangeEnd.slice(0, 7)}
+                onClick={() => changeMonth(1)}
+              >
+                →
+              </Button>
+            </div>
+            <table className="calendar-month" aria-label="Календарь свободных дат">
+              <thead>
+                <tr>
+                  {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((day) => (
+                    <th scope="col" key={day}>
+                      {day}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <h3>
-            {selectedDate ? `Слоты на ${selectedDate}` : 'В этом месяце свободных слотов нет'}
-          </h3>
-          <div className="slot-list">
-            {(byDay.get(selectedDate) ?? []).map((slot) => (
-              <Button
-                variant={selectedSlot?.startsAt === slot.startsAt ? 'filled' : 'default'}
-                className="slot-button"
-                key={slot.startsAt}
-                aria-pressed={selectedSlot?.startsAt === slot.startsAt}
-                onClick={() => {
-                  setSelectedSlot(slot);
-                  onSelect?.(slot, timeZone);
-                }}
-              >
-                {intervalLabel(slot, timeZone)}
-              </Button>
-            ))}
+              </thead>
+              <tbody>
+                {Array.from({ length: cells.length / 7 }, (_, week) => (
+                  <tr key={week}>
+                    {cells.slice(week * 7, week * 7 + 7).map((date, index) => (
+                      <td key={date ?? index}>
+                        {date && (
+                          <Button
+                            variant={selectedDate === date ? 'filled' : 'default'}
+                            aria-label={date}
+                            aria-pressed={selectedDate === date}
+                            disabled={!byDay.has(date)}
+                            onClick={() => {
+                              setSelectedDate(date);
+                              setSelectedSlot(undefined);
+                            }}
+                          >
+                            {Number(date.slice(-2))}
+                          </Button>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          {selectedSlot && <output>Выбрано: {intervalLabel(selectedSlot, timeZone)}</output>}
-        </>
+          <section className="slots-panel" aria-label="Слоты выбранного дня">
+            <h3>
+              {selectedDate ? `Слоты на ${selectedDate}` : 'В этом месяце свободных слотов нет'}
+            </h3>
+            <div className="slot-list">
+              {(byDay.get(selectedDate) ?? []).map((slot) => (
+                <Button
+                  variant={selectedSlot?.startsAt === slot.startsAt ? 'filled' : 'default'}
+                  className="slot-button"
+                  key={slot.startsAt}
+                  aria-label={`${intervalLabel(slot, timeZone)} · ${timeZone}`}
+                  aria-pressed={selectedSlot?.startsAt === slot.startsAt}
+                  onClick={() => {
+                    setSelectedSlot(slot);
+                    onSelect?.(slot, timeZone);
+                  }}
+                >
+                  {slotTimeLabel(slot, timeZone)}
+                </Button>
+              ))}
+            </div>
+            {selectedSlot && <output>Выбрано: {intervalLabel(selectedSlot, timeZone)}</output>}
+          </section>
+        </div>
       )}
       <p className="notice">Время не удерживается до подтверждения записи.</p>
     </section>

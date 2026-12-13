@@ -28,6 +28,10 @@ test('guest range can contain fifteen local dates and midnight intervals display
   expect(
     screen.getByRole('button', { name: /31 декабря 2026.*23:30.*1 января 2027.*00:00/ }),
   ).toBeDefined();
+  expect(
+    screen.getByRole('button', { name: /31 декабря 2026.*23:30.*1 января 2027.*00:00/ })
+      .textContent,
+  ).toBe('23:30');
   expect(screen.getByRole('button', { name: '2026-12-31' }).getAttribute('aria-pressed')).toBe(
     'true',
   );
@@ -53,6 +57,9 @@ test('a negative guest offset groups a Moscow Monday slot into local Sunday, wit
     'true',
   );
   expect(screen.getByRole('button', { name: /27 декабря 2026.*22:00.*22:30/ })).toBeDefined();
+  expect(screen.getByRole('button', { name: /27 декабря 2026.*22:00.*22:30/ }).textContent).toBe(
+    '22:00',
+  );
 });
 
 test('unknown device zone falls back to Moscow with a warning; empty availability does not expand the window', async () => {

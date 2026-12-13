@@ -20,12 +20,48 @@
   overflow-wrap: anywhere;
 }
 .type-description {
+  margin-block: 16px;
+  padding-left: 16px;
+  border-left: 3px solid #d5dfeb;
+  color: #435168;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.65;
 }
 .type-actions {
   margin-top: 16px;
+}
+.duration-chip {
+  align-self: flex-start;
+  display: table;
+  max-width: 100%;
+  margin-block: 16px;
+  padding: 8px 12px;
+  border: 1px solid #efc5ac;
+  border-radius: 999px;
+  background: #fff0e6;
+  color: #8c3715;
+  font-size: 14px;
+  font-weight: 650;
+}
+.meeting-time {
+  display: grid;
+  gap: 8px;
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid #d5dfeb;
+  border-left: 4px solid #c2410c;
+  border-radius: 12px;
+  background: #f0f7fc;
+  line-height: 1.6;
+}
+.meeting-time > span {
+  color: #435168;
+  font-size: 14px;
+}
+.meeting-time time {
+  font-size: 18px;
+  font-weight: 650;
 }
 .operation-status {
   display: block;

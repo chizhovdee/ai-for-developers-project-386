@@ -40,3 +40,13 @@ export function intervalLabel(slot: Slot, timeZone: string) {
   });
   return `${format.format(new Date(slot.startsAt))} — ${format.format(new Date(slot.endsAt))}`;
 }
+
+// The day heading supplies the local start date; the accessible label keeps the full interval.
+export function slotTimeLabel(slot: Slot, timeZone: string) {
+  const format = new Intl.DateTimeFormat('ru', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return format.format(new Date(slot.startsAt));
+}

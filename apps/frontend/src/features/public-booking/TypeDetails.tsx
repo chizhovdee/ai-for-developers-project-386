@@ -31,7 +31,7 @@ export function TypeDetails({ code }: { code: string }) {
         <>
           <h1>{item.name}</h1>
           <p className="type-description">{item.description}</p>
-          <p>{item.durationMinutes} мин</p>
+          <p className="duration-chip">Длительность · {item.durationMinutes} мин</p>
           <BookingFlow type={item} />
         </>
       )}

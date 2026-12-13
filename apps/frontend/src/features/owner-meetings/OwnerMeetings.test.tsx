@@ -82,7 +82,7 @@ for (const failure of ['http', 'network']) {
     );
     renderOwner();
     await screen.findByRole('heading', { name: 'Знакомство' });
-    expect(screen.getByText('30 мин')).toBeDefined();
+    expect(screen.getByText('Длительность · 30 мин')).toBeDefined();
     expect(
       screen.getByText('28 декабря 2026 г. в 10:00 — 28 декабря 2026 г. в 10:30'),
     ).toBeDefined();
