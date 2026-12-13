@@ -1,48 +1,13 @@
-import { createRootRoute, createRoute, Link, Outlet } from '@tanstack/react-router';
+import { createRootRoute, createRoute, Link, Outlet, redirect } from '@tanstack/react-router';
 import './App.css';
-
-function LandingPage() {
-  return (
-    <main className="landing">
-      <section className="intro" aria-labelledby="page-title">
-        <p className="eyebrow">Без регистрации и лишних шагов</p>
-        <h1 id="page-title">Запись на звонок</h1>
-        <p className="description">Выберите тип встречи и удобное свободное время для звонка.</p>
-        <Link className="primary-link" to="/book" aria-describedby="booking-notice">
-          Записаться на звонок <span aria-hidden="true">→</span>
-        </Link>
-        <p className="notice" id="booking-notice">
-          Запись пока недоступна
-        </p>
-      </section>
-
-      <section className="steps-card" aria-labelledby="steps-title">
-        <p className="eyebrow">Всё просто</p>
-        <h2 id="steps-title">Как это работает</h2>
-        <ol className="steps">
-          <li>Выберите тип встречи</li>
-          <li>Выберите свободное время</li>
-          <li>Запишитесь на звонок</li>
-        </ol>
-      </section>
-    </main>
-  );
-}
-
-function BookingPlaceholder() {
-  return (
-    <main className="placeholder" aria-labelledby="page-title">
-      <p className="eyebrow">Скоро</p>
-      <h1 id="page-title">Запись на звонок скоро появится</h1>
-      <p className="description">
-        Мы готовим страницу записи. Пока выбрать время и забронировать звонок нельзя.
-      </p>
-      <Link className="primary-link" to="/">
-        <span aria-hidden="true">←</span> На главную
-      </Link>
-    </main>
-  );
-}
+import './components/meeting-presentation.css';
+import './components/navigation.css';
+import { LandingPage } from './pages/LandingPage';
+import { MeetingTypesPage } from './pages/MeetingTypesPage';
+import { MeetingTypePage } from './pages/MeetingTypePage';
+import { OwnerTypesPage } from './pages/OwnerTypesPage';
+import { BookingPage } from './pages/BookingPage';
+import { OwnerMeetingsPage } from './pages/OwnerMeetingsPage';
 
 function App() {
   return (
@@ -79,7 +44,48 @@ const landingRoute = createRoute({
 const bookingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/book',
-  component: BookingPlaceholder,
+  component: MeetingTypesPage,
 });
 
-export const routeTree = rootRoute.addChildren([landingRoute, bookingRoute]);
+const ownerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/owner',
+  beforeLoad: () => {
+    throw redirect({ to: '/owner/types', replace: true });
+  },
+});
+const ownerTypesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/owner/types',
+  component: OwnerTypesPage,
+});
+const ownerMeetingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/owner/meetings',
+  component: OwnerMeetingsPage,
+});
+const typeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/book/$code',
+  component: () => <MeetingTypePage code={typeRoute.useParams().code} />,
+});
+const permanentBookingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/bookings/$id',
+  component: () => (
+    <BookingPage
+      key={permanentBookingRoute.useParams().id}
+      id={permanentBookingRoute.useParams().id}
+    />
+  ),
+});
+
+export const routeTree = rootRoute.addChildren([
+  landingRoute,
+  bookingRoute,
+  ownerRoute,
+  ownerTypesRoute,
+  ownerMeetingsRoute,
+  typeRoute,
+  permanentBookingRoute,
+]);

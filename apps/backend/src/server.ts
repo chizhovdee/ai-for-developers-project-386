@@ -10,6 +10,7 @@ if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port > 65535) {
 
 const app = await buildApp({
   serveFrontend: process.env['NODE_ENV'] === 'production',
+  databasePath: process.env['DATABASE_PATH'],
 });
 
 async function shutdown() {
