@@ -493,9 +493,18 @@ Workspace-пакеты отдельно не версионируются. Не�
 Начальное состояние **0.0.0 — ещё не опубликованная версия**. Граница первого
 changelog — **после** `659bfa5595b076e6062477c0c8da4ffc3e18a3c0`
 (локальная исходная база до #12). Старые пользовательские коммиты сохраняются
-в истории, но не включаются в первый changelog. Первый `feat` после границы
-предложит 0.1.0; до 1.0 breaking change повышает minor.
-Нет фиктивного начального тега и постоянно закреплённого `release-as`.
+в истории, но не включаются в первый changelog. `initial-version: 0.1.0`
+в конфигурации `simple` задаёт первый релиз при отсутствии предыдущего
+релиза/тега; это не уже опубликованная версия и не постоянный `release-as`.
+После публикации 0.1.0 следующий `feat` предложит 0.2.0, `fix` — 0.1.1;
+до 1.0 breaking change повышает minor. Фиктивного начального тега нет.
+
+`CHANGELOG.md` принадлежит Release Please: для релизных заметок добавлено узкое
+исключение Oxfmt `/CHANGELOG.md`, как для других артефактов генераторов. Не форматируйте его вручную
+в release PR: следующий запуск генератора вернёт свой формат.
+`mise run format:check` дополнительно проверяет на изолированной fixture,
+что сгенерированный changelog принимается, а ошибки рукописного Markdown
+по-прежнему обнаруживаются. Остальные quality gates не меняются.
 
 1. Пишите Conventional Commits (`feat:`, `fix:`, `!` для breaking changes);
    при squash сохраняйте корректный заголовок.
@@ -524,6 +533,10 @@ changelog — **после** `659bfa5595b076e6062477c0c8da4ffc3e18a3c0`
   Желательно требовать актуальность ветки перед merge.
 - После согласованного merge реализации в main проверить успешные check/release jobs,
   наличие ровно одного release PR, версии 0.1.0 и changelog только после границы.
+- Исправление начальной версии и исключение changelog сначала сливаются отдельным
+  обычным PR в main. Затем Release Please обновляет существующий release PR #19
+  с 1.0.0 на 0.1.0 на той же release-ветке; не создавайте дубликат и не сливайте
+  прежний HEAD. До этого merge текущий #19 продолжает падать на форматировании.
 - В Actions проверить отдельный dispatch Quality на release-ветке и совпадение его
   SHA с текущим head PR. Если платформа дополнительно ожидает ручное одобрение
   bot-created PR workflow — одобрить его, не ослаблять checks.
@@ -539,6 +552,7 @@ changelog — **после** `659bfa5595b076e6062477c0c8da4ffc3e18a3c0`
 
 Документация: [Release Please Action](https://github.com/googleapis/release-please-action),
 [manifest/bootstrap](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md),
+[параметр initial-version](https://github.com/googleapis/release-please/blob/v17.3.0/schemas/config.json),
 [явные dispatch и ограничения токена](https://docs.github.com/en/actions/how-tos/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow).
 
 ### Короткая ручная приёмка

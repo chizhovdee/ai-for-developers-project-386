@@ -91,8 +91,8 @@ description = "Format handwritten source and configuration"
 run = "pnpm exec oxfmt --write ."
 
 [tasks."format:check"]
-description = "Check formatting without modifying files"
-run = "pnpm exec oxfmt --check ."
+description = "Check handwritten formatting and the generated release-note exemption"
+run = ["pnpm exec oxfmt --check .", "pnpm exec tsx scripts/check-release-format.ts"]
 
 [tasks."generated:check"]
 description = "Compare OpenAPI and SDK with fresh output without modifying them"
