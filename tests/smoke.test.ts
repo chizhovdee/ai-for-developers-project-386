@@ -27,8 +27,8 @@ async function fixture() {
     await Promise.all(servers.map((server) => server.stop()));
     await rm(directory, { recursive: true, force: true });
   });
-  async function start(now?: string) {
-    const server = await startProduction(databasePath, now);
+  async function start(now?: string, insertGate?: string) {
+    const server = await startProduction(databasePath, now, insertGate);
     servers.push(server);
     return server;
   }
@@ -1445,45 +1445,110 @@ test('HTTP/SDK rejects invalid fields and duplicate codes without losing types o
   expect(listed.data.items).toHaveLength(1);
 });
 
-test('two production processes share code uniqueness; a held database lock is technical, then retry succeeds', async () => {
-  const { start, databasePath } = await fixture();
-  const first = await start();
-  const second = await start();
-  const body = { code: 'shared', name: 'Разговор', description: 'Вопросы', durationMinutes: 480 };
-  const results = await Promise.all(
-    [first, second].map((server) => createMeetingType({ baseUrl: server.address, body })),
-  );
-  expect(results.map((result) => result.response?.status).sort()).toEqual([201, 409]);
-  const db = new DatabaseSync(databasePath, { timeout: 250 });
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    const locked = await createMeetingType({
-      baseUrl: first.address,
-      body: { ...body, code: 'retry' },
+for (const heldWriter of [false, true]) {
+  test(`two production processes share code uniqueness; a held database lock is technical, then retry succeeds (insert gate: ${heldWriter})`, async () => {
+    const { start, databasePath } = await fixture();
+    const gate = heldWriter ? `${databasePath}.gate` : undefined;
+    const first = await start(undefined, gate);
+    const second = await start();
+    const body = { code: 'shared', name: 'Разговор', description: 'Вопросы', durationMinutes: 480 };
+    const pending = createMeetingType({ baseUrl: first.address, body });
+    let results;
+    if (gate) {
+      try {
+        const deadline = Date.now() + 5_000;
+        for (;;) {
+          try {
+            await readFile(`${gate}.entered`);
+            break;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+            if (Date.now() > deadline) throw new Error('Writer did not reach insert gate');
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+        }
+        // Do not release until the second real production process has responded.
+        // It must exhaust its own 250ms wait, not observe a fabricated SQL error.
+        const blocked = await createMeetingType({ baseUrl: second.address, body });
+        await writeFile(`${gate}.release`, '');
+        results = [await pending, blocked];
+      } finally {
+        await writeFile(`${gate}.release`, '');
+        await pending;
+      }
+    } else {
+      results = await Promise.all([pending, createMeetingType({ baseUrl: second.address, body })]);
+    }
+    expect(results.filter((result) => result.response?.status === 201)).toHaveLength(1);
+    const busy = {
+      status: 503,
+      error: { code: 'STORAGE_BUSY', message: 'Хранилище занято. Повторите запрос' },
+    };
+    const conflict = {
+      status: 409,
+      error: {
+        code: 'MEETING_TYPE_CODE_TAKEN',
+        message: 'Этот код уже занят',
+        fieldErrors: [{ field: 'code', message: 'Этот код уже занят' }],
+      },
+    };
+    const competitor = results.find((result) => result.response?.status !== 201);
+    expect(heldWriter ? [busy] : [conflict, busy]).toContainEqual({
+      status: competitor?.response?.status,
+      error: competitor?.error,
     });
-    expect(locked.response?.status).toBe(503);
-    expect(locked.error).toEqual({
-      code: 'STORAGE_BUSY',
-      message: 'Хранилище занято. Повторите запрос',
+    // Scheduling can hold the competing writer longer than the specified 250ms.
+    // A real timeout is technical, not evidence that the code is already taken.
+    // Once both calls finish, one bounded manual retry must establish the conflict.
+    for (const [index, result] of results.entries()) {
+      if (result.response?.status === 503) {
+        results[index] = await createMeetingType({
+          baseUrl: [first, second][index]!.address,
+          body,
+        });
+      }
+    }
+    expect(results.map((result) => result.response?.status).sort()).toEqual([201, 409]);
+    expect(results.find((result) => result.response?.status === 409)?.error).toEqual({
+      code: 'MEETING_TYPE_CODE_TAKEN',
+      message: 'Этот код уже занят',
+      fieldErrors: [{ field: 'code', message: 'Этот код уже занят' }],
     });
-    db.exec('ROLLBACK');
-    expect(
-      (
-        await createMeetingType({
-          baseUrl: second.address,
-          body: { ...body, code: 'retry' },
-          throwOnError: true,
-        })
-      ).response.status,
-    ).toBe(201);
+    const created = results.find((result) => result.response?.status === 201)?.data;
     expect(
       (await listMeetingTypes({ baseUrl: first.address, throwOnError: true })).data.items,
-    ).toHaveLength(2);
-  } finally {
-    if (db.isTransaction) db.exec('ROLLBACK');
-    db.close();
-  }
-});
+    ).toEqual([created]);
+    const db = new DatabaseSync(databasePath, { timeout: 250 });
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const locked = await createMeetingType({
+        baseUrl: first.address,
+        body: { ...body, code: 'retry' },
+      });
+      expect(locked.response?.status).toBe(503);
+      expect(locked.error).toEqual({
+        code: 'STORAGE_BUSY',
+        message: 'Хранилище занято. Повторите запрос',
+      });
+      db.exec('ROLLBACK');
+      expect(
+        (
+          await createMeetingType({
+            baseUrl: second.address,
+            body: { ...body, code: 'retry' },
+            throwOnError: true,
+          })
+        ).response.status,
+      ).toBe(201);
+      expect(
+        (await listMeetingTypes({ baseUrl: first.address, throwOnError: true })).data.items,
+      ).toHaveLength(2);
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      db.close();
+    }
+  });
+}
 
 test('malformed bodies return safe contract errors; migration failure never announces readiness', async () => {
   const { start, databasePath } = await fixture();
