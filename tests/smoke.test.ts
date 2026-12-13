@@ -27,8 +27,8 @@ async function fixture() {
     await Promise.all(servers.map((server) => server.stop()));
     await rm(directory, { recursive: true, force: true });
   });
-  async function start(now?: string, insertGate?: string) {
-    const server = await startProduction(databasePath, now, insertGate);
+  async function start(now?: string, insertGate?: string, cancellationGate?: string) {
+    const server = await startProduction(databasePath, now, insertGate, cancellationGate);
     servers.push(server);
     return server;
   }
@@ -165,9 +165,10 @@ test('booking confirmation commits normalized data and replays the same permanen
   expect(await read.json()).toEqual(result);
 });
 
-async function bookingFixture() {
+async function bookingFixture(heldCancellation = false) {
   const fixtureData = await fixture();
-  const first = await fixtureData.start('2026-12-28T05:00:00.000Z');
+  const gate = heldCancellation ? `${fixtureData.databasePath}.cancel-gate` : undefined;
+  const first = await fixtureData.start('2026-12-28T05:00:00.000Z', undefined, gate);
   const second = await fixtureData.start('2026-12-28T05:00:00.000Z');
   for (const [code, durationMinutes] of [
     ['short', 30],
@@ -186,7 +187,7 @@ async function bookingFixture() {
     guestEmail: 'Guest@example.test',
     requestId: randomUUID(),
   };
-  return { ...fixtureData, first, second, body };
+  return { ...fixtureData, first, second, body, gate };
 }
 
 test('cancellation commits a persistent logical state and confirmation replay never restores it', async () => {
@@ -388,60 +389,117 @@ test('cancellation reads time after acquiring the writer, not before waiting', a
   }
 });
 
-test('two processes serialize concurrent cancellation and replacement without restoring the original', async () => {
-  const { first, second, body, databasePath } = await bookingFixture();
-  for (let round = 0; round < 4; round++) {
-    const startsAt = `2026-12-29T${String(6 + round * 2).padStart(2, '0')}:00:00.000Z`;
-    const input = { ...body, meetingTypeId: 2, startsAt, requestId: randomUUID() };
-    const original = await createBooking({
-      baseUrl: first.address,
-      body: input,
-      throwOnError: true,
-    });
-    const path = { id: original.data.booking.id };
-    const replacementBody = { ...body, startsAt, requestId: randomUUID() };
-    const [cancelled, repeated, replacement] = await Promise.all([
-      cancelBooking({ baseUrl: first.address, path }),
-      cancelBooking({ baseUrl: second.address, path }),
-      createBooking({ baseUrl: second.address, body: replacementBody }),
-    ]);
-    expect(cancelled.response?.status).toBe(200);
-    expect(repeated.response?.status).toBe(200);
-    expect(cancelled.data).toEqual(repeated.data);
-    expect([201, 409]).toContain(replacement.response?.status);
-    expect(replacement.error?.code).toBe(
-      replacement.response?.status === 409 ? 'SLOT_CONFLICT' : undefined,
-    );
-    const retry = await createBooking({
-      baseUrl: first.address,
-      body: replacementBody,
-      throwOnError: true,
-    });
-    expect([200, 201]).toContain(retry.response.status);
-    const replay = await createBooking({
-      baseUrl: second.address,
-      body: input,
-      throwOnError: true,
-    });
-    expect(replay.data.booking).toEqual({ ...original.data.booking, status: 'cancelled' });
-  }
-  const db = new DatabaseSync(databasePath, { timeout: 250 });
-  try {
-    expect(db.prepare('SELECT count(*) AS count FROM bookings').get()?.count).toBe(8);
-    expect(
-      db.prepare("SELECT count(*) AS count FROM bookings WHERE status = 'cancelled'").get()?.count,
-    ).toBe(4);
-    expect(
-      db
-        .prepare(`SELECT count(*) AS count FROM bookings a JOIN bookings b
+for (const heldCancellation of [false, true]) {
+  test(`two processes serialize concurrent cancellation and replacement without restoring the original (cancellation gate: ${heldCancellation})`, async () => {
+    const { first, second, body, databasePath, gate } = await bookingFixture(heldCancellation);
+    for (let round = 0; round < 4; round++) {
+      const startsAt = `2026-12-29T${String(6 + round * 2).padStart(2, '0')}:00:00.000Z`;
+      const input = { ...body, meetingTypeId: 2, startsAt, requestId: randomUUID() };
+      const original = await createBooking({
+        baseUrl: first.address,
+        body: input,
+        throwOnError: true,
+      });
+      const path = { id: original.data.booking.id };
+      const replacementBody = { ...body, startsAt, requestId: randomUUID() };
+      const pending = cancelBooking({ baseUrl: first.address, path });
+      let results: [
+        Awaited<ReturnType<typeof cancelBooking<false>>>,
+        Awaited<ReturnType<typeof cancelBooking<false>>>,
+        Awaited<ReturnType<typeof createBooking<false>>>,
+      ];
+      if (gate && round === 0) {
+        try {
+          const deadline = Date.now() + 5_000;
+          for (;;) {
+            try {
+              await readFile(`${gate}.entered`);
+              break;
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+              if (Date.now() > deadline) throw new Error('Writer did not reach cancellation gate');
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+          }
+          const competitors = await Promise.all([
+            cancelBooking({ baseUrl: second.address, path }),
+            createBooking({ baseUrl: second.address, body: replacementBody }),
+          ]);
+          await writeFile(`${gate}.release`, '');
+          results = [await pending, ...competitors];
+        } finally {
+          await writeFile(`${gate}.release`, '');
+          await pending;
+        }
+      } else {
+        results = await Promise.all([
+          pending,
+          cancelBooking({ baseUrl: second.address, path }),
+          createBooking({ baseUrl: second.address, body: replacementBody }),
+        ]);
+      }
+      expect(gate && round === 0 ? results.map((result) => result.response?.status) : []).toEqual(
+        gate && round === 0 ? [200, 503, 503] : [],
+      );
+      // The specified writer wait is bounded, even for an idempotent cancellation.
+      // Only the exact technical lock-timeout envelope permits one manual retry,
+      // after every competing call has completed and the writer gate is released.
+      for (const result of results.filter((result) => result.response?.status === 503)) {
+        expect(result.error).toEqual({
+          code: 'STORAGE_BUSY',
+          message: 'Хранилище занято. Повторите запрос',
+        });
+      }
+      if (results[0].response?.status === 503) {
+        results[0] = await cancelBooking({ baseUrl: first.address, path });
+      }
+      if (results[1].response?.status === 503) {
+        results[1] = await cancelBooking({ baseUrl: second.address, path });
+      }
+      const replacementWasBusy = results[2].response?.status === 503;
+      if (replacementWasBusy) {
+        results[2] = await createBooking({ baseUrl: second.address, body: replacementBody });
+      }
+      const [cancelled, repeated, replacement] = results;
+      expect(cancelled.response?.status).toBe(200);
+      expect(repeated.response?.status).toBe(200);
+      expect(cancelled.data).toEqual(repeated.data);
+      expect(replacementWasBusy ? [201] : [201, 409]).toContain(replacement.response?.status);
+      expect(replacement.error?.code).toBe(
+        replacement.response?.status === 409 ? 'SLOT_CONFLICT' : undefined,
+      );
+      const retry = await createBooking({
+        baseUrl: first.address,
+        body: replacementBody,
+        throwOnError: true,
+      });
+      expect([200, 201]).toContain(retry.response.status);
+      const replay = await createBooking({
+        baseUrl: second.address,
+        body: input,
+        throwOnError: true,
+      });
+      expect(replay.data.booking).toEqual({ ...original.data.booking, status: 'cancelled' });
+    }
+    const db = new DatabaseSync(databasePath, { timeout: 250 });
+    try {
+      expect(db.prepare('SELECT count(*) AS count FROM bookings').get()?.count).toBe(8);
+      expect(
+        db.prepare("SELECT count(*) AS count FROM bookings WHERE status = 'cancelled'").get()
+          ?.count,
+      ).toBe(4);
+      expect(
+        db
+          .prepare(`SELECT count(*) AS count FROM bookings a JOIN bookings b
         ON a.id < b.id AND a.status = 'confirmed' AND b.status = 'confirmed'
         AND a.startsAt < b.endsAt AND a.endsAt > b.startsAt`)
-        .get()?.count,
-    ).toBe(0);
-  } finally {
-    db.close();
-  }
-});
+          .get()?.count,
+      ).toBe(0);
+    } finally {
+      db.close();
+    }
+  });
+}
 
 test('deleting a type preserves its booking, occupancy and reserved code across restart', async () => {
   const { first, second, body, start } = await bookingFixture();

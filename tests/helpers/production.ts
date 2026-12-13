@@ -61,11 +61,17 @@ async function stopServer(child: ChildProcessWithoutNullStreams) {
   });
 }
 
-export async function startProduction(databasePath: string, now?: string, insertGate?: string) {
+export async function startProduction(
+  databasePath: string,
+  now?: string,
+  insertGate?: string,
+  cancellationGate?: string,
+) {
   const child = spawn(
     process.execPath,
     [
       ...(insertGate ? ['--import', './tests/helpers/insert-gate.mjs'] : []),
+      ...(cancellationGate ? ['--import', './tests/helpers/cancellation-gate.mjs'] : []),
       ...(now ? ['tests/helpers/clock-server.mjs', now] : ['apps/backend/dist/server.js']),
     ],
     {
@@ -77,6 +83,7 @@ export async function startProduction(databasePath: string, now?: string, insert
         PORT: '0',
         DATABASE_PATH: databasePath,
         ...(insertGate ? { TEST_INSERT_GATE: insertGate } : {}),
+        ...(cancellationGate ? { TEST_CANCELLATION_GATE: cancellationGate } : {}),
       },
       stdio: 'pipe',
     },
