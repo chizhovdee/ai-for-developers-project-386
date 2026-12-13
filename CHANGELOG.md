@@ -1,4 +1,29 @@
 # Changelog
 
+## 0.1.0 (2026-12-13)
+
+
+### Features
+
+* добавить атомарное бронирование и постоянную страницу ([#14](https://github.com/chizhovdee/ai-for-developers-project-386/issues/14)) ([a89ef54](https://github.com/chizhovdee/ai-for-developers-project-386/commit/a89ef545e1c7a2172254240e6facdbae4005ef88))
+* добавить календарь свободных слотов ([#13](https://github.com/chizhovdee/ai-for-developers-project-386/issues/13)) ([c245e93](https://github.com/chizhovdee/ai-for-developers-project-386/commit/c245e938fd847affdf5478db743b2d63943ed851))
+* добавить постоянные типы встреч и цикл релиза ([#12](https://github.com/chizhovdee/ai-for-developers-project-386/issues/12)) ([6430106](https://github.com/chizhovdee/ai-for-developers-project-386/commit/643010685cb6e06a96a10ef0fdeaf62596b5b8a5))
+* добавить предстоящие и текущие встречи владельца ([#15](https://github.com/chizhovdee/ai-for-developers-project-386/issues/15)) ([b6ef0a3](https://github.com/chizhovdee/ai-for-developers-project-386/commit/b6ef0a3ee6324db134e4aacca765fe42d4b913d9))
+* отмена бронирований гостем и владельцем ([#17](https://github.com/chizhovdee/ai-for-developers-project-386/issues/17)) ([0113dec](https://github.com/chizhovdee/ai-for-developers-project-386/commit/0113dec79c7f4cd915c0f03e315f0062ddcfad7a))
+* реализовать запись на звонок и цикл релиза ([#11](https://github.com/chizhovdee/ai-for-developers-project-386/issues/11)) ([006b347](https://github.com/chizhovdee/ai-for-developers-project-386/commit/006b347f8333f76842d40ee75eadb59311adb5b9))
+* удалить тип встречи с сохранением бронирований ([#16](https://github.com/chizhovdee/ai-for-developers-project-386/issues/16)) ([6948bdc](https://github.com/chizhovdee/ai-for-developers-project-386/commit/6948bdcea73fb0d0403701b8504b7e361152a426))
+
+
+### Bug Fixes
+
+* **frontend:** retain uncertain confirmation attempts and centralize recovery ([#11](https://github.com/chizhovdee/ai-for-developers-project-386/issues/11)) ([235d430](https://github.com/chizhovdee/ai-for-developers-project-386/commit/235d430efbacbe517213c23d5cfcd5037390254b))
+* **frontend:** выделить навигацию и управление временем ([#11](https://github.com/chizhovdee/ai-for-developers-project-386/issues/11)) ([a8998a0](https://github.com/chizhovdee/ai-for-developers-project-386/commit/a8998a09d487781970dca738957182cb964debc4))
+* **release:** bootstrap 0.1.0 and preserve generated changelog ([#11](https://github.com/chizhovdee/ai-for-developers-project-386/issues/11)) ([977a62e](https://github.com/chizhovdee/ai-for-developers-project-386/commit/977a62ed1b589cd8cf61c0815ffd129d87c6eb4f))
+* **release:** начать релизы с 0.1.0 и сохранить генерируемый changelog ([eb1c959](https://github.com/chizhovdee/ai-for-developers-project-386/commit/eb1c95906bb2c33638969f7b4411807fd53e4ead))
+* **scheduling:** сетка по длительности и metadata карточек ([#11](https://github.com/chizhovdee/ai-for-developers-project-386/issues/11)) ([b00de16](https://github.com/chizhovdee/ai-for-developers-project-386/commit/b00de16f1c3ac211c69cd5008f1d963537554bd5))
+* **test:** pin cancellation browser timezone ([#11](https://github.com/chizhovdee/ai-for-developers-project-386/issues/11)) ([4f22ad5](https://github.com/chizhovdee/ai-for-developers-project-386/commit/4f22ad56bb9126a5740d4f298d19b2bfd4b7a6a1))
+
+## Changelog
+
 Релизов пока нет. История первого релиза начинается после
 `659bfa5595b076e6062477c0c8da4ffc3e18a3c0` (исходная база до #12).
