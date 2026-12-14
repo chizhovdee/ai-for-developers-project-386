@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/chizhovdee/ai-for-developers-project-386/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* **deploy:** Docker-образ и бесплатный Render Blueprint ([997df38](https://github.com/chizhovdee/ai-for-developers-project-386/commit/997df387981715f251e85494f920bf3bf9dde5c8))
+* **deploy:** подготовить Docker-образ и Render Blueprint ([#25](https://github.com/chizhovdee/ai-for-developers-project-386/issues/25)) ([46162f6](https://github.com/chizhovdee/ai-for-developers-project-386/commit/46162f6c252be64776de96b158e7308bca12a618))
+
+
+### Bug Fixes
+
+* **opencode:** авторизовать Render MCP по API-ключу ([#25](https://github.com/chizhovdee/ai-for-developers-project-386/issues/25)) ([1320869](https://github.com/chizhovdee/ai-for-developers-project-386/commit/13208697766dfc5f123ef54491ccadb3e5894ef2))
+* **opencode:** читать ключ Render MCP из ~/.secrets ([#25](https://github.com/chizhovdee/ai-for-developers-project-386/issues/25)) ([553a3ea](https://github.com/chizhovdee/ai-for-developers-project-386/commit/553a3eaa77873b9d81f9d7250fed60ac7fd958df))
+
 ## [0.2.0](https://github.com/chizhovdee/ai-for-developers-project-386/compare/v0.1.0...v0.2.0) (2026-12-14)
 
 
