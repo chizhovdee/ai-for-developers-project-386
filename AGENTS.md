@@ -25,9 +25,13 @@
 
 - Запускайте задачи из корня репозитория через `mise`; в корневом `package.json` нет scripts.
   Версии инструментов и связи между задачами заданы в `mise.toml`.
-- `mise run setup` устанавливает зависимости с `--frozen-lockfile --ignore-scripts` и
-  Git-хуки, если `CI` не равно `true`. Установка инструментов также вызывает setup
-  через хук mise `postinstall`.
+- `mise run setup` устанавливает зависимости с `--frozen-lockfile --ignore-scripts`,
+  Git-хуки и скиллы агентов из `skills-lock.json`, если `CI` не равно `true`.
+  Установка инструментов также вызывает setup через хук mise `postinstall`.
+- Каталог `.agents/skills/` не отслеживается Git; восстановить его отдельно можно
+  командой `mise run skills:install`.
+- Playwright MCP для OpenCode настроен в `opencode.json` и ставится как
+  dev-зависимость; артефакты сервера складываются в `.playwright-mcp/`.
 - Общая проверка — `mise run check`. Сохраняйте порядок:
   линтеры → проверка форматирования → актуальность генерации → типы → сборка/тесты.
   Задачи `typecheck`, `build` и `test` перегенерируют файлы; их запуск до `generated:check`
