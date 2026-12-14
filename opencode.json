@@ -19,7 +19,7 @@
         "url": "https://mcp.render.com/mcp",
         "oauth": false,
         "headers": {
-          "Authorization": "Bearer {env:RENDER_API_KEY}"
+          "Authorization": "Bearer {file:~/.secrets/render-api-key}"
         }
       }
     }
