@@ -35,9 +35,19 @@ run = [
   """,
 ]
 
+[tasks."skills:install"]
+description = "Restore agent skills from skills-lock.json"
+run = """
+if [ "${CI:-}" = "true" ]; then
+  echo "Skipping agent skills installation in CI"
+else
+  pnpm dlx skills@1.11.0 install
+fi
+"""
+
 [tasks.setup]
-description = "Install project dependencies and prepare Git hooks"
-run = [{ task = "install" }, { task = "hooks:install" }]
+description = "Install project dependencies, prepare Git hooks and restore agent skills"
+run = [{ task = "install" }, { task = "hooks:install" }, { task = "skills:install" }]
 
 [tasks.generate]
 description = "Generate OpenAPI from TypeSpec and the frontend SDK"
