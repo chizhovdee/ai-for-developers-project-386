@@ -26,14 +26,42 @@ async function createFixture(files: Record<string, string>) {
   return directory;
 }
 
+type OxlintDiagnostic = {
+  code: string;
+  filename: string;
+  help?: string;
+};
+
+function parseDiagnostics(output: string): OxlintDiagnostic[] {
+  try {
+    return (JSON.parse(output) as { diagnostics?: OxlintDiagnostic[] }).diagnostics ?? [];
+  } catch {
+    throw new Error(`oxlint did not return JSON:\n${output}`);
+  }
+}
+
 function lint(directory: string, files: string[]) {
-  const result = spawnSync(oxlint, ['--config', '.oxlintrc.json', '--deny-warnings', ...files], {
-    cwd: directory,
-    encoding: 'utf8',
-    timeout: 30_000,
-  });
+  const result = spawnSync(
+    oxlint,
+    ['--config', '.oxlintrc.json', '--format=json', '--deny-warnings', ...files],
+    {
+      cwd: directory,
+      encoding: 'utf8',
+      timeout: 30_000,
+    },
+  );
   if (result.error) throw result.error;
-  return { status: result.status, output: result.stdout + result.stderr };
+  const output = result.stdout + result.stderr;
+  return { status: result.status, diagnostics: parseDiagnostics(output) };
+}
+
+function restricted(diagnostics: OxlintDiagnostic[], filename: string, help: string): boolean {
+  return diagnostics.some(
+    (diagnostic) =>
+      diagnostic.filename === filename &&
+      diagnostic.code === 'eslint(no-restricted-imports)' &&
+      diagnostic.help?.includes(help) === true,
+  );
 }
 
 test('import boundaries reject documented architecture violations', async () => {
@@ -104,28 +132,82 @@ test('import boundaries reject documented architecture violations', async () => 
   ]);
 
   expect(result.status).toBe(1);
-  expect(result.output).toContain('apps/backend/src/domain/violation.ts');
-  expect(result.output).toContain('domain не зависит от services/repositories/storage/http');
-  expect(result.output).toContain('apps/backend/src/repositories/violation.ts');
-  expect(result.output).toContain('repositories не вызывают services/http');
-  expect(result.output).toContain('apps/backend/src/services/violation.ts');
-  expect(result.output).toContain('services не зависят от http');
-  expect(result.output).toContain('apps/backend/src/storage/violation.ts');
-  expect(result.output).toContain('storage не зависит от services/repositories/http');
-  expect(result.output).toContain('apps/backend/src/http/violation.ts');
-  expect(result.output).toContain('http-адаптер вызывает service, а не repositories');
-  expect(result.output).toContain('apps/backend/src/http/violation-storage.ts');
-  expect(result.output).toContain('http-адаптер не управляет storage connection/transaction');
-  expect(result.output).toContain('apps/frontend/src/api/violation.ts');
-  expect(result.output).toContain('apps/frontend/src/components/violation.ts');
-  expect(result.output).toContain('Нижний модуль не импортирует pages/features');
-  expect(result.output).toContain('apps/frontend/src/features/public-booking/violation.ts');
-  expect(result.output).toContain('feature не импортирует page');
-  expect(result.output).toContain('apps/frontend/src/helpers/violation.ts');
-  expect(result.output).toContain('helpers — расчёты без React');
-  expect(result.output).toContain('apps/frontend/src/hooks/violation.ts');
-  expect(result.output).toContain('apps/frontend/src/pages/violation.ts');
-  expect(result.output).toContain('page не разбирает HTTP-статусы/доменные коды');
+  expect(result.diagnostics).toHaveLength(12);
+  expect(
+    result.diagnostics.every((diagnostic) => diagnostic.code === 'eslint(no-restricted-imports)'),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/backend/src/domain/violation.ts',
+      'domain не зависит от services/repositories/storage/http',
+    ),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/backend/src/repositories/violation.ts',
+      'repositories не вызывают services/http',
+    ),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/backend/src/services/violation.ts',
+      'services не зависят от http',
+    ),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/backend/src/storage/violation.ts',
+      'storage не зависит от services/repositories/http',
+    ),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/backend/src/http/violation.ts',
+      'http-адаптер вызывает service, а не repositories',
+    ),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/backend/src/http/violation-storage.ts',
+      'http-адаптер не управляет storage connection/transaction',
+    ),
+  ).toBe(true);
+  for (const filename of [
+    'apps/frontend/src/api/violation.ts',
+    'apps/frontend/src/components/violation.ts',
+    'apps/frontend/src/hooks/violation.ts',
+  ]) {
+    expect(
+      restricted(result.diagnostics, filename, 'Нижний модуль не импортирует pages/features'),
+    ).toBe(true);
+  }
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/frontend/src/features/public-booking/violation.ts',
+      'feature не импортирует page',
+    ),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/frontend/src/helpers/violation.ts',
+      'helpers — расчёты без React',
+    ),
+  ).toBe(true);
+  expect(
+    restricted(
+      result.diagnostics,
+      'apps/frontend/src/pages/violation.ts',
+      'page не разбирает HTTP-статусы/доменные коды',
+    ),
+  ).toBe(true);
 });
 
 test('import boundaries allow composition, feature reuse and SDK types in helpers', async () => {
@@ -155,6 +237,6 @@ test('import boundaries allow composition, feature reuse and SDK types in helper
     'apps/frontend/src/pages/valid.ts',
   ]);
 
-  expect(result.output).not.toContain('no-restricted-imports');
   expect(result.status).toBe(0);
+  expect(result.diagnostics).toEqual([]);
 });
