@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/chizhovdee/ai-for-developers-project-386/compare/v0.1.0...v0.2.0) (2026-12-14)
+
+
+### Features
+
+* **lint:** закрепить границы импортов ([8f9047a](https://github.com/chizhovdee/ai-for-developers-project-386/commit/8f9047a62034cd08be2b9994f91cd61bd079e516))
+* **lint:** закрепить границы импортов ([d1886ce](https://github.com/chizhovdee/ai-for-developers-project-386/commit/d1886ce05a6807e18786d5364a7a7fad027d327f))
+
+
+### Bug Fixes
+
+* **test:** читать JSON-диагностики oxlint ([d086182](https://github.com/chizhovdee/ai-for-developers-project-386/commit/d086182ebcbf6385d611e8408df91bcf6b5c93ab))
+
 ## 0.1.0 (2026-12-13)
 
 
