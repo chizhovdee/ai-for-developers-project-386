@@ -13,6 +13,10 @@
           "--output-dir",
           ".playwright-mcp"
         ]
+      },
+      "render": {
+        "type": "remote",
+        "url": "https://mcp.render.com/mcp"
       }
     }
   }

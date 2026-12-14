@@ -66,6 +66,25 @@
   до остановки командой `mise daemons stop frontend backend`.
 - Локальные переопределения окружения задавайте в `mise.local.toml`.
 
+## Развёртывание
+
+- Production-образ собирается из корневого `Dockerfile`: multi-stage-сборка
+  frontend/backend и запуск одного монолита. Контейнер обязан читать `PORT`
+  из окружения; не закрепляйте конкретный порт в `Dockerfile` или `render.yaml`.
+  `HOST=0.0.0.0` нужен, чтобы Render мог подключиться к процессу.
+- `render.yaml` описывает бесплатный Docker web service на Render с health check
+  `/api/health` и `DATABASE_PATH=/data/calendar.sqlite`. Free-план не поддерживает
+  постоянные диски: SQLite на Render сбрасывается при деплое, перезапуске и
+  холодном старте. Durable-хранение требует платного плана с диском или отдельной
+  управляемой БД.
+- Render MCP подключается в `opencode.json` как удалённый сервер
+  `https://mcp.render.com/mcp`; авторизация — через OAuth (`/mcps`). Не храните
+  API-ключи, токены и пароли в `opencode.json`, `render.yaml`, `.env`-файлах,
+  которые попадают в Git, и в истории коммитов. Для секретов используйте
+  переменные окружения Render и неотслеживаемые локальные файлы.
+- `.dockerignore` должен исключать `.git`, зависимости, локальные БД, `.env*`,
+  `mise.local.toml` и артефакты разработки, чтобы они не попадали в образ.
+
 ## Ограничения конфигурации
 
 - Оставляйте `.github/workflows/hexlet-check.yml` и `.github/workflows/README.md` без изменений.
