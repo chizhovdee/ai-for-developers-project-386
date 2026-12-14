@@ -17,3 +17,4 @@ data/
 *.sqlite-*
 test-results/
 playwright-report/
+.playwright-mcp/
