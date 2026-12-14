@@ -105,6 +105,8 @@ mise run browser:install
 Для локальных переопределений используйте неотслеживаемый `mise.local.toml`.
 Секреты не добавляйте в отслеживаемый `mise.toml`. Файлы `.env` также исключены
 из Git; отдельная загрузка корневого `.env` в backend не настроена.
+В Docker-образе заданы `HOST=0.0.0.0` и `DATABASE_PATH=/data/calendar.sqlite`,
+а `PORT` передаётся при запуске контейнера или Render при деплое.
 
 ## Запуск
 
@@ -141,6 +143,73 @@ mise run start
 Откройте http://127.0.0.1:3000. Сервер отдаёт API и файлы из
 `apps/frontend/dist`; Vite dev-server для этого не нужен.
 Для завершения нажмите `Ctrl+C`.
+
+### Docker
+
+`Dockerfile` собирает frontend и backend в multi-stage-сборке и запускает один
+production-монолит на закреплённых версиях Node.js и pnpm. Порт в образе не
+фиксируется: сервер читает `PORT` из окружения. Если переменная не задана,
+действует локальное значение по умолчанию — `3000`.
+
+```bash
+docker build -t calendar-calls .
+docker run --rm -p 3000:3000 -e PORT=3000 -v calendar-data:/data calendar-calls
+```
+
+Откройте http://127.0.0.1:3000; готовность подтверждает
+http://127.0.0.1:3000/api/health. Каталог `/data` — точка монтирования
+постоянного тома, в нём лежит `calendar.sqlite` (путь задан `DATABASE_PATH`).
+Миграции входят в образ и применяются при старте. Entrypoint готовит каталог
+данных и запускает приложение от непривилегированного пользователя `node`.
+Остановить и удалить контейнер вместе с томом:
+
+```bash
+docker rm -f calendar-calls
+docker volume rm calendar-data
+```
+
+`.dockerignore` исключает из контекста Git-историю, зависимости, локальные БД,
+`.env*`, `mise.local.toml` и артефакты разработки, чтобы секреты и данные
+рабочей машины не попадали в образ.
+
+### Render
+
+Файл `render.yaml` описывает бесплатный Docker web service:
+
+- health check `/api/health`;
+- Render сам передаёт `PORT` в контейнер, поэтому значение не закреплено в
+  `render.yaml` и `Dockerfile`;
+- `DATABASE_PATH=/data/calendar.sqlite`.
+
+Free-план Render не поддерживает постоянные диски, а файловая система сервиса
+эфемерна: SQLite-база сбрасывается при деплое, перезапуске и холодном старте
+после простоя. Для демонстрационного развёртывания это ожидаемо; типы встреч и
+бронирования нужно создавать заново. Durable-хранение на Render требует платного
+плана с диском (см. комментарий в `render.yaml`) либо отдельной управляемой БД.
+
+Создайте Blueprint из этого репозитория в Render Dashboard (`New` → `Blueprint`)
+или через подключённый Render MCP. Первый синк создаст бесплатный сервис; после
+деплоя проверьте `/api/health` и гостевой сценарий. Учтите, что бесплатный
+инстанс засыпает после простоя, поэтому первый запрос может быть медленнее.
+
+Render MCP подключён в `opencode.json` как удалённый сервер
+`https://mcp.render.com/mcp` с Bearer-ключом из локального файла
+`~/.secrets/render-api-key`. Hosted Render MCP не поддерживает dynamic client
+registration, поэтому OAuth-вход OpenCode завершается ошибкой
+`Incompatible auth server`. Создайте workspace-scoped API key в Render Dashboard
+(`Account Settings` → `API Keys`) и сохраните его вне репозитория без завершающего
+перевода строки:
+
+```bash
+mkdir -p ~/.secrets
+printf '%s' 'КЛЮЧ' > ~/.secrets/render-api-key
+chmod 600 ~/.secrets/render-api-key
+```
+
+OpenCode подставляет содержимое файла в заголовок и перечитывает конфигурацию
+без перезапуска. Альтернатива — `{env:RENDER_API_KEY}` и ключ в `mise.local.toml`
+или профиле shell. API-ключи и другие секреты в `opencode.json`, `render.yaml`
+и историю Git не добавляются.
 
 ### Хранение
 

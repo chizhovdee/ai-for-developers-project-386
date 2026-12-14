@@ -92,6 +92,15 @@ interfaces и DI-каркас не нужны для простого перен
   [`http/frontend.ts`](../../apps/backend/src/http/frontend.ts), который раздаёт
   `apps/frontend/dist` и явные deep links. Новый frontend URL должен открываться
   напрямую и после reload в production, а не только через клиентский переход.
+- Docker-образ сохраняет структуру `apps/backend/{dist,migrations}` и
+  `apps/frontend/dist`, поэтому относительные пути модуля и миграций работают без
+  отдельных переменных. Entrypoint готовит `DATABASE_PATH` (`/data/calendar.sqlite`
+  в образе) и запускает процесс от пользователя `node`.
+- Контейнер слушает `HOST` и `PORT` из окружения. Render передаёт `PORT` сам;
+  не закрепляйте порт в образе, `render.yaml` или `docker run` по умолчанию.
+  Для Render обязателен `HOST=0.0.0.0`. На free-плане Render файловая система
+  эфемерна: SQLite в `/data` сбрасывается при деплое, перезапуске и холодном
+  старте. Durable-хранение требует платного диска или отдельной БД.
 
 ## Проверки и точки входа
 
