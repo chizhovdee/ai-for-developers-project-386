@@ -174,6 +174,9 @@ docker volume rm calendar-data
 
 ### Render
 
+Текущий деплой: **https://calendar-calls-1wdd.onrender.com** (free plan,
+Frankfurt). Сервис создан из Blueprint по этому `render.yaml`.
+
 Файл `render.yaml` описывает бесплатный Docker web service:
 
 - health check `/api/health`;
