@@ -101,6 +101,7 @@ run = "pnpm exec tsx scripts/check-generated.ts"
 [tasks.test]
 description = "Build and test the production application"
 depends = ["build"]
+env.TZ = "UTC"
 run = "pnpm exec vitest run"
 
 [tasks."browser:install"]
@@ -109,6 +110,7 @@ run = "pnpm exec playwright install --with-deps chromium"
 
 [tasks."test:browser"]
 description = "Test the built production monolith in Chromium"
+env.TZ = "UTC"
 run = "pnpm exec playwright test"
 
 [tasks.check]
