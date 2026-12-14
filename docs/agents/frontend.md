@@ -135,5 +135,5 @@ barrel, generic async wrapper или обёртка над каждым control 
 - Сохраняйте проверки frozen UUID/payload, duplicate-submit, failed 2xx body,
   cancellation recovery и поздних read/create responses. Задавайте фиксированное
   время и явную timezone для assertions о датах, не полагайтесь на timezone машины:
-  полный воспроизводимый запуск — `TZ=UTC mise run check`, browser-сценарии задают
-  timezone явно, где она существенна.
+  полный воспроизводимый запуск — `mise run check` (задачи тестов фиксируют `TZ=UTC`),
+  browser-сценарии задают timezone явно, где она существенна.
