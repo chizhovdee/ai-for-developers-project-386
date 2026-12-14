@@ -78,10 +78,13 @@
   холодном старте. Durable-хранение требует платного плана с диском или отдельной
   управляемой БД.
 - Render MCP подключается в `opencode.json` как удалённый сервер
-  `https://mcp.render.com/mcp`; авторизация — через OAuth (`/mcps`). Не храните
-  API-ключи, токены и пароли в `opencode.json`, `render.yaml`, `.env`-файлах,
-  которые попадают в Git, и в истории коммитов. Для секретов используйте
-  переменные окружения Render и неотслеживаемые локальные файлы.
+  `https://mcp.render.com/mcp` с заголовком
+  `Authorization: Bearer {env:RENDER_API_KEY}`. Hosted Render MCP не поддерживает
+  dynamic client registration, поэтому OAuth OpenCode не работает; нужен
+  workspace-scoped API key в `RENDER_API_KEY` вне Git. Не храните API-ключи,
+  токены и пароли в `opencode.json`, `render.yaml`, `.env`-файлах, которые
+  попадают в Git, и в истории коммитов. Для секретов используйте переменные
+  окружения Render и неотслеживаемые локальные файлы.
 - `.dockerignore` должен исключать `.git`, зависимости, локальные БД, `.env*`,
   `mise.local.toml` и артефакты разработки, чтобы они не попадали в образ.
 

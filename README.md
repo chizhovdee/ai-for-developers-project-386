@@ -193,10 +193,13 @@ Free-план Render не поддерживает постоянные диск
 инстанс засыпает после простоя, поэтому первый запрос может быть медленнее.
 
 Render MCP подключён в `opencode.json` как удалённый сервер
-`https://mcp.render.com/mcp`. Вход выполняется через OAuth: откройте `/mcps`,
-выберите `render` и завершите авторизацию в браузере. Токен хранится вне
-репозитория; API-ключи и другие секреты в `opencode.json`, `render.yaml` и
-историю Git не добавляются.
+`https://mcp.render.com/mcp` с Bearer-ключом из `RENDER_API_KEY`. Hosted Render
+MCP не поддерживает dynamic client registration, поэтому OAuth-вход OpenCode
+завершается ошибкой `Incompatible auth server`. Создайте workspace-scoped API key
+в Render Dashboard (`Account Settings` → `API Keys`), сохраните его вне
+репозитория — например, в `mise.local.toml` или в профиле shell — и перезапустите
+OpenCode, чтобы переменная попала в процесс. API-ключи и другие секреты в
+`opencode.json`, `render.yaml` и историю Git не добавляются.
 
 ### Хранение
 
